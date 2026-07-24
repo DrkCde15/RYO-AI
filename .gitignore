@@ -1,6 +1,5 @@
 .env
-.env.example
-jenv/
+.jenv/
 chroma_db/
 output/
 uploads/*

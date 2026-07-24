@@ -14,6 +14,19 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("JARVIS_SERVICE")
 
 try:
+    from models.base import BaseProvider
+    from models.hf_provider import HuggingFaceProvider
+    from models.router import ModelRouter, TaskType
+
+    HF_AVAILABLE = True
+except ImportError:
+    HF_AVAILABLE = False
+    BaseProvider = object
+    HuggingFaceProvider = None
+    ModelRouter = None
+    TaskType = None
+
+try:
     REQUEST_TIMEOUT = int(os.getenv("GROQ_TIMEOUT", "30"))
 except (TypeError, ValueError):
     REQUEST_TIMEOUT = 30
@@ -93,7 +106,7 @@ def obter_config_padrao_provedor(provider: str):
     return PROVIDER_DEFAULTS.get(provider, PROVIDER_DEFAULTS["custom"])
 
 
-class OpenAICompatibleProvider:
+class OpenAICompatibleProvider(BaseProvider):
     def __init__(self, provider, api_key, model_name, base_url):
         self.provider = provider
         self.api_key = api_key
@@ -203,6 +216,29 @@ def inicializar_brain(username: str | None = None):
 brain = inicializar_brain()
 
 
+def _criar_provider_local(task: str = "chat"):
+    if not HF_AVAILABLE:
+        return None
+
+    use_local = os.getenv("USE_LOCAL_MODELS", "").lower() == "true"
+    if not use_local:
+        return None
+
+    try:
+        if task == "code":
+            model_name = ModelRouter().get_model_for_task(TaskType.CODE)
+        elif task == "vision":
+            model_name = ModelRouter().get_model_for_task(TaskType.VISION)
+        else:
+            model_name = ModelRouter().get_model_for_task(TaskType.CHAT)
+
+        logger.info("[HF] Creating local provider with model: %s", model_name)
+        return HuggingFaceProvider(model_name=model_name, task=task)
+    except Exception as e:
+        logger.warning("[HF] Failed to create local provider: %s", e)
+        return None
+
+
 def recarregar_llm(username: str | None = None):
     global brain
     brain = inicializar_brain(username)
@@ -214,13 +250,29 @@ def construir_historico(*args, **kwargs):
 
 
 def gerar_resposta_ia(input_usuario: str, session_id: str | None = None, username: str = "Senhor") -> str:
+    if len(input_usuario.strip()) < 3:
+        return "Pronto."
+
+    if HF_AVAILABLE and os.getenv("USE_LOCAL_MODELS", "").lower() == "true":
+        try:
+            local_provider = _criar_provider_local()
+            if local_provider:
+                system_prompt = obter_prompt_sistema(username)
+                resposta = local_provider.get_response(input_usuario, system_prompt=system_prompt)
+                if resposta:
+                    if session_id:
+                        adicionar_mensagem_chat(session_id, input_usuario, "human")
+                        adicionar_mensagem_chat(session_id, resposta, "ai")
+                    return resposta
+        except Exception as e:
+            fallback_provider = os.getenv("FALLBACK_PROVIDER", "openrouter")
+            logger.warning("[Fallback] Local model failed: %s", e)
+            logger.warning("[Fallback] Switching to %s", fallback_provider)
+
     provider = inicializar_brain(username) or brain
 
     if provider is None:
         return "Sistema de IA indisponivel. Configure uma API para este usuario."
-
-    if len(input_usuario.strip()) < 3:
-        return "Pronto."
 
     try:
         system_prompt = obter_prompt_sistema(username)

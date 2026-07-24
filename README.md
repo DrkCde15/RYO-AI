@@ -1,6 +1,6 @@
 # 🤖 J.A.R.V.I.S — Assistente Corporativo com IA
 
-Assistente pessoal inteligente com **CLI por texto/voz**, **API REST**, **interface web (Streamlit)**, **RAG**, **RBAC**, **geração de documentos**, **integração GitHub/GitLab**, **análise de código** e **sandbox Docker**.
+Assistente pessoal inteligente com **CLI por texto/voz**, **API REST**, **interface web (Streamlit)**, **RAG**, **RBAC**, **geração de documentos**, **integração GitHub/GitLab**, **análise de código**, **sandbox Docker** e **modelos locais offline**.
 
 ---
 
@@ -8,7 +8,7 @@ Assistente pessoal inteligente com **CLI por texto/voz**, **API REST**, **interf
 
 | Camada | Tecnologia |
 |--------|-----------|
-| 🧩 **IA** | Groq / OpenAI / OpenRouter (provedores OpenAI-compatíveis) |
+| 🧩 **IA** | Groq / OpenAI / OpenRouter (provedores OpenAI-compatíveis) + **Modelos locais via Hugging Face Transformers** |
 | 🖥️ **CLI** | Rich (terminal) + agente ReAct com 18 ferramentas |
 | 🌐 **API** | FastAPI + JWT + RBAC |
 | 🎨 **Web** | Streamlit (painel interativo) |
@@ -24,6 +24,8 @@ Assistente pessoal inteligente com **CLI por texto/voz**, **API REST**, **interf
 - Chat por **texto** ou **voz** em português
 - Contexto do usuário injetado no prompt (nome, área, papéis)
 - Suporte a múltiplos provedores (Groq, OpenAI, OpenRouter)
+- **Modelos locais offline** via Hugging Face Transformers (Qwen, Llama, etc.)
+- **Fallback automático**: se o modelo local falhar, usa API automaticamente
 - Credenciais de IA por usuário
 
 ### 🎯 Agente Autônomo (ReAct)
@@ -92,8 +94,13 @@ python -m venv jenv
 ```
 
 ### 2. Dependências
+
 ```powershell
+# Dependências base
 pip install -r requirements.txt
+
+# (Opcional) GPU para modelos locais - instale o PyTorch com CUDA
+# pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121
 ```
 
 ### 3. Navegador (Playwright) — opcional
@@ -106,13 +113,28 @@ python -m playwright install chromium
 ## ⚙️ Configuração (.env)
 
 ```env
+# API Provider
 SECRET_KEY=seu_secret_aqui
 API_GROQ=sua_chave_groq
 MODEL_NAME=groq/compound-mini
 GROQ_BASE_URL=https://api.groq.com/openai/v1
 GROQ_TIMEOUT=30
 JARVIS_DB_PATH=jarvis.sqlite3
+
+# Local Models (Hugging Face Transformers)
+USE_LOCAL_MODELS=false          # true para ativar modelos locais
+LOCAL_CHAT_MODEL=Qwen/Qwen3-4B-Instruct
+LOCAL_CODE_MODEL=Qwen/Qwen2.5-Coder-3B-Instruct
+LOCAL_VISION_MODEL=Qwen/Qwen2.5-VL-3B-Instruct
+LOCAL_EMBEDDING_MODEL=intfloat/multilingual-e5-small
+LOCAL_DEVICE=auto               # auto, cuda, cpu, mps
+LOCAL_DTYPE=auto                # auto, float16, bfloat16
+LOCAL_MAX_NEW_TOKENS=1024
+LOCAL_TEMPERATURE=0.7
+FALLBACK_PROVIDER=openrouter    # provedor fallback se o modelo local falhar
 ```
+
+> **Dica:** Para usar apenas modelos locais (offline total), não configure `API_GROX`/`OPENAI_API_KEY`. O sistema tentará o modelo local primeiro com `USE_LOCAL_MODELS=true` e, se falhar, usará o `FALLBACK_PROVIDER` automaticamente.
 
 ---
 
@@ -151,6 +173,67 @@ streamlit run streamlit_app.py
 ### Testes
 ```powershell
 python -m pytest tests/ -v    # 40 testes
+```
+
+---
+
+## 🧠 Modelos Locais (Hugging Face)
+
+O J.A.R.V.I.S. suporta inferência offline completa usando Transformers + Hugging Face.
+
+### Como funciona
+
+1. O `ModelRouter` mapeia cada tarefa (chat, código, visão, embeddings) para um modelo
+2. O `ModelManager` baixa, cacheia e gerencia os modelos automaticamente
+3. O `HuggingFaceProvider` gera respostas usando os modelos locais
+4. Se o modelo local falhar, o **fallback automático** redireciona para OpenRouter/Groq/OpenAI
+
+### Modelos padrão
+
+| Tarefa | Modelo | Parâmetros |
+|--------|--------|------------|
+| 💬 Chat | Qwen/Qwen3-4B-Instruct | 4B |
+| 💻 Código | Qwen/Qwen2.5-Coder-3B-Instruct | 3B |
+| 👁️ Visão | Qwen/Qwen2.5-VL-3B-Instruct | 3B |
+| 🔢 Embeddings | intfloat/multilingual-e5-small | 256 |
+
+> Todos os modelos são configuráveis via `.env`. Substitua pelos que preferir.
+
+### Requisitos de hardware
+
+| Modo | RAM | Disco | GPU |
+|------|-----|-------|-----|
+| CPU (4B) | 8 GB+ | 8 GB | Não necessária |
+| GPU (4B) | 4 GB+ | 8 GB | CUDA 6 GB+ VRAM |
+| CPU (7B) | 16 GB+ | 14 GB | Não necessária |
+| GPU (7B) | 8 GB+ | 14 GB | CUDA 8 GB+ VRAM |
+
+### Uso offline
+
+```powershell
+# 1. Configure o .env
+USE_LOCAL_MODELS=true
+# Não configure API_GROX se quiser 100% offline
+
+# 2. Execute normalmente
+python main.py
+```
+
+Os modelos são baixados automaticamente na primeira execução e cacheados em `~/.cache/huggingface/hub/`.
+
+### Fallback automático
+
+```
+Tenta modelo local
+  ├── Sucesso → retorna resposta
+  └── Erro (falta de RAM, modelo não encontrado, timeout)
+       └── Fallback → OpenRouter / Groq / OpenAI
+```
+
+O usuário não percebe a troca. Apenas o log registra:
+```
+[Fallback] Local model failed: CUDA out of memory
+[Fallback] Switching to openrouter
 ```
 
 ---
@@ -216,6 +299,13 @@ C:/
 │   ├── github/client.py       ← GitHubClient (repos, commits, PRs, diff)
 │   └── gitlab/client.py       ← GitLabClient (projects, commits, MRs, pipelines)
 │
+├── models/                    ← 🧠 Modelos locais (Hugging Face)
+│   ├── base.py                ← Classe abstrata BaseProvider
+│   ├── hf_provider.py         ← HuggingFaceProvider (inferência local)
+│   ├── manager.py             ← ModelManager (cache + download)
+│   ├── router.py              ← ModelRouter (task → modelo)
+│   ├── cache.py               ← ModelCache (singleton)
+│   └── hardware.py            ← Detecção automática de CPU/GPU
 ├── tests/                     ← ✅ 40 testes (pytest)
 ├── chroma_db/                 ← 🗄️ Persistência ChromaDB (gitignored)
 ├── uploads/                   ← 📤 Uploads da API

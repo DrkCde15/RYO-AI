@@ -52,3 +52,17 @@ httpx
 
 # spaCy model (install after spacy)
 pt-core-news-sm @ https://github.com/explosion/spacy-models/releases/download/pt_core_news_sm-3.8.0/pt_core_news_sm-3.8.0-py3-none-any.whl
+
+# Local Models (Hugging Face Transformers)
+# Install with: pip install -r requirements.txt
+# or for GPU: pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121
+transformers
+torch
+accelerate
+huggingface_hub
+sentencepiece
+safetensors
+einops
+timm
+sentence-transformers
+bitsandbytes; platform_machine == 'x86_64'
