@@ -15,6 +15,7 @@ Assistente pessoal inteligente com **CLI por texto/voz**, **API REST**, **interf
 | 🗄️ **Banco** | SQLite + ChromaDB (RAG vetorial) |
 | 📦 **Sandbox** | Docker (fallback local) para execução de código |
 | 🐙 **Integrações** | GitHub REST API + GitLab REST API |
+| 🔌 **MCP** | Servidor MCP (Model Context Protocol) com 40 ferramentas |
 
 ---
 
@@ -30,7 +31,7 @@ Assistente pessoal inteligente com **CLI por texto/voz**, **API REST**, **interf
 
 ### 🎯 Agente Autônomo (ReAct)
 - Planeja **5 passos** por tarefa
-- **18 ferramentas** disponíveis: abrir sites, pesquisar, PowerShell, analisar código, GitHub, GitLab, templates, executar código, etc.
+- **18 ferramentas** disponíveis (CLI) + **40 ferramentas via MCP**: abrir sites, pesquisar, PowerShell, analisar código, GitHub, GitLab, templates, executar código, etc.
 - Pede **confirmação** antes de ações sensíveis
 - Registra tarefas no banco
 
@@ -82,6 +83,12 @@ Assistente pessoal inteligente com **CLI por texto/voz**, **API REST**, **interf
 - CRUD completo de tarefas
 - Lembretes por data/hora
 - Verificação de tarefas atrasadas
+
+### 🔌 Servidor MCP (Model Context Protocol)
+- **40 ferramentas** expostas via protocolo MCP
+- Compatível com clientes MCP (Claude Desktop, Continue.dev, Cursor, etc.)
+- Transporte **stdio** (padrão) ou **SSE** (HTTP)
+- Domínios: agenda, sistema, arquivos, web/mídia, software, comunicação, GitHub/GitLab, RAG, documentos, sandbox, análise de código
 
 ---
 
@@ -143,6 +150,17 @@ FALLBACK_PROVIDER=openrouter    # provedor fallback se o modelo local falhar
 ### CLI (modo clássico)
 ```powershell
 python main.py
+```
+
+### MCP Server
+```powershell
+# Dentro do JARVIS, digite /mcps para iniciar o servidor MCP (stdio)
+
+# Ou em outro terminal (transporte SSE na porta 8321):
+mcp run jarvis_mcp/server.py --port 8321
+
+# Ou instalar como comando para clientes MCP:
+mcp install jarvis_mcp/server.py --name JARVIS
 ```
 
 Comandos no chat:
@@ -298,6 +316,10 @@ C:/
 ├── integrations/              ← 🔗 Clientes REST
 │   ├── github/client.py       ← GitHubClient (repos, commits, PRs, diff)
 │   └── gitlab/client.py       ← GitLabClient (projects, commits, MRs, pipelines)
+│
+├── jarvis_mcp/                ← 🔌 MCP Server (40 tools, FastMCP)
+│   ├── __init__.py
+│   └── server.py              ← Ferramentas: agenda, sistema, GitHub, GitLab, RAG, etc.
 │
 ├── models/                    ← 🧠 Modelos locais (Hugging Face)
 │   ├── base.py                ← Classe abstrata BaseProvider

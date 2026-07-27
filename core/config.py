@@ -1,0 +1,80 @@
+"""Centralized configuration for JARVIS platform.
+
+Reads .env once via pydantic-settings and provides typed settings
+to all modules. Backward compatible — existing os.getenv() calls
+continue to work independently.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Optional
+
+from dotenv import load_dotenv
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    secret_key: str = "change-me"
+    api_token: str = ""
+    access_token_expire_days: int = 7
+
+    ai_provider: str = "groq"
+    api_groq: str = ""
+    api_openai: str = ""
+    model_name: str = "groq/compound-mini"
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    groq_timeout: int = 30
+    fallback_provider: str = ""
+
+    use_local_models: bool = False
+    local_chat_model: str = "Qwen/Qwen3-4B-Instruct"
+    local_code_model: str = "Qwen/Qwen2.5-Coder-3B-Instruct"
+    local_vision_model: str = "Qwen/Qwen2.5-VL-3B-Instruct"
+    local_embedding_model: str = "intfloat/multilingual-e5-small"
+    local_device: str = "auto"
+    local_dtype: str = "auto"
+    local_max_new_tokens: int = 1024
+    local_temperature: float = 0.7
+
+    sqlite_db_path: str = ""
+    jarvis_db_path: str = ""
+
+    github_token: str = ""
+    gitlab_token: str = ""
+    gitlab_url: str = ""
+
+
+_settings: Optional[Settings] = None
+
+
+def load_settings(reload: bool = False) -> Settings:
+    """Load (or reload) the application configuration.
+
+    Idempotent after the first call unless *reload* is True.
+    """
+    global _settings
+    if _settings is None or reload:
+        load_dotenv(override=True)
+        _settings = Settings()
+    return _settings
+
+
+def get_settings() -> Settings:
+    """Return the cached Settings singleton.
+
+    Raises RuntimeError if load_settings() has not been called yet.
+    """
+    if _settings is None:
+        raise RuntimeError(
+            "Settings not loaded. Call core.init_core() or load_settings() first."
+        )
+    return _settings

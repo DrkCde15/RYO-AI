@@ -13,6 +13,10 @@ from api.routes import router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    from core import init_core, Event
+    container = init_core()
+    container.event_bus.publish(Event("app.startup", {"entry": "api"}))
+
     garantir_banco()
     run_migrations()
     yield

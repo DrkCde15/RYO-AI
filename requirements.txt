@@ -45,6 +45,9 @@ chromadb
 PyGithub
 python-gitlab
 
+# MCP Protocol
+mcp
+
 # Testing
 pytest
 pytest-cov

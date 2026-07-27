@@ -55,6 +55,7 @@ COMMANDS = [
     ("/adicionar tarefa", "Adicionar nova tarefa na agenda"),
     ("/criar conta", "Criar nova conta de usuário"),
     ("/configurar ia", "Configurar provedor de IA"),
+    ("/mcps", "Iniciar servidor MCP para conectar ferramentas JARVIS"),
 ]
 
 
@@ -137,6 +138,7 @@ def print_help() -> None:
         ("/voice", "Ativa o microfone para comando de voz", "Interação"),
         ("/api", "Configura provedor, chave e modelo de IA", "Configuração"),
         ("/logout", "Encerra a sessão do usuário atual", "Sessão"),
+        ("/mcps", "Inicia servidor MCP com as ferramentas JARVIS", "Sistema"),
         ("/exit", "Fecha o assistente", "Sistema"),
     ]
     

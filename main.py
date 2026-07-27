@@ -22,6 +22,7 @@ EXIT_COMMANDS = {"sair", "exit", "quit", "/sair", "/exit", "/quit"}
 LOGOUT_COMMANDS = {"logout", "/logout", "encerrar sessao", "trocar usuario"}
 HELP_COMMANDS = {"/", "ajuda", "help", "/ajuda", "/help", "/commands"}
 API_COMMANDS = {"/api", "api", "configurar api", "configurar ia", "trocar api"}
+MCPS_COMMANDS = {"/mcps", "mcps", "mcp", "iniciar mcp"}
 
 from commands import processar_comando
 from commands.voice import falar, ouvir
@@ -57,6 +58,27 @@ def limpar_login_local() -> None:
 
 def normalizar(texto: str) -> str:
     return " ".join(texto.strip().lower().split())
+
+def _iniciar_mcp_server(username: str) -> None:
+    import sys
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+    console.print("[brand]Servidor MCP JARVIS[/brand]")
+    console.print("")
+    console.print("  Para usar com clientes MCP (Claude, Continue.dev, etc):")
+    console.print("")
+    console.print("  [dim]Opcao 1 - Instalar como comando (stdio):[/dim]")
+    console.print("    [command]mcp install jarvis_mcp/server.py --name JARVIS[/command]")
+    console.print("")
+    console.print("  [dim]Opcao 2 - Servidor HTTP (outro terminal):[/dim]")
+    console.print("    [command]mcp run jarvis_mcp/server.py --port 8321[/command]")
+    console.print("    [dim]Depois configure o cliente MCP com URL:[/dim]")
+    console.print("    [command]http://127.0.0.1:8321/sse[/command]")
+    console.print("")
+    console.print("[dim]Iniciando servidor MCP (stdio)... Pressione Ctrl+C para parar.[/dim]")
+
+    from jarvis_mcp.server import mcp
+    mcp.run(transport="stdio")
 
 def exibir_status_servicos() -> None:
     try:
@@ -341,6 +363,10 @@ def loop_chat(username: str, token: str) -> str:
             processar_e_exibir("ver agenda", username, token)
             continue
 
+        if comando_normalizado in MCPS_COMMANDS:
+            _iniciar_mcp_server(username)
+            continue
+
         if comando_normalizado in VOICE_COMMANDS:
             comando_voz = ler_comando_por_voz()
             if comando_voz:
@@ -350,6 +376,10 @@ def loop_chat(username: str, token: str) -> str:
         processar_e_exibir(comando, username, token)
 
 def main() -> None:
+    from core import init_core, Event
+    container = init_core()
+    container.event_bus.publish(Event("app.startup", {"entry": "cli"}))
+
     print_banner()
     exibir_status_servicos()
 
