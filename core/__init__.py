@@ -88,6 +88,30 @@ def init_core(reload_config: bool = False) -> Container:
     event_bus = EventBus()
     container = Container(settings, event_bus)
 
+    from core.database.module import DatabaseModule
+    container.register_module(DatabaseModule(container), autostart=True)
+
+    from core.ai.gateway import AIGatewayModule
+    container.register_module(AIGatewayModule(container), autostart=True)
+
+    from core.agent.orchestrator import AgentOrchestratorModule
+    container.register_module(AgentOrchestratorModule(container), autostart=True)
+
+    from core.knowledge.module import KnowledgeModule
+    container.register_module(KnowledgeModule(container), autostart=True)
+
+    from core.memory.module import MemoryModule
+    container.register_module(MemoryModule(container), autostart=True)
+
+    from core.workflow.module import WorkflowModule
+    container.register_module(WorkflowModule(container), autostart=True)
+
+    from core.identity.module import IdentityModule
+    container.register_module(IdentityModule(container), autostart=True)
+
+    from core.integrations.module import IntegrationModule
+    container.register_module(IntegrationModule(container), autostart=True)
+
     _core_container = container
     return container
 

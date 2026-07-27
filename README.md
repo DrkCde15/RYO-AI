@@ -16,10 +16,29 @@ Assistente pessoal inteligente com **CLI por texto/voz**, **API REST**, **interf
 | 📦 **Sandbox** | Docker (fallback local) para execução de código |
 | 🐙 **Integrações** | GitHub REST API + GitLab REST API |
 | 🔌 **MCP** | Servidor MCP (Model Context Protocol) com 40 ferramentas |
+| 🏗️ **Core** | Kernel da plataforma: DI container, event bus, config centralizada, lifecycle de módulos |
 
 ---
 
 ## ✨ Funcionalidades
+
+### 🏗️ Core Architecture — Kernel da Plataforma
+
+O Core é a fundação da plataforma JARVIS, responsável por coordenar todos os módulos sem acoplamento direto entre eles.
+
+- **Config centralizada** (`core/config.py`): settings tipadas via pydantic-settings, lê `.env` uma única vez, compatível com `os.getenv()` legado
+- **DI Container** (`core/container.py`): `register()` / `resolve()` / `register_factory()` para injeção de dependência sem acoplamento
+- **Event Bus** (`core/events.py`): pub/sub síncrono para comunicação entre módulos sem imports diretos
+- **Module Lifecycle** (`core/module.py`): classe base `Module(ABC)` com ciclo de vida `init()` → `start()` → `stop()`
+- **Exceções estruturadas** (`core/exceptions.py`): 12 tipos de erro do domínio (`ConfigurationError`, `ServiceNotFoundError`, `AIProviderError`, etc.)
+
+```
+Container
+  ├── settings    (Config tipada)
+  ├── event_bus   (Pub/sub interno)
+  ├── services    (Qualquer recurso registrado)
+  └── modules     (Módulos com lifecycle gerenciado)
+```
 
 ### 🗣️ Chat com IA
 - Chat por **texto** ou **voz** em português
@@ -269,6 +288,14 @@ C:/
 ├── memory.py                  ← 🗄️ ORM SQLite legado (usuários, sessões, chat)
 ├── streamlit_app.py           ← 🌐 Interface web Streamlit
 │
+├── core/                      ← 🏗️ Kernel da plataforma
+│   ├── __init__.py             ← init_core(), get_container()
+│   ├── config.py               ← Settings tipadas via pydantic-settings
+│   ├── container.py            ← DI container (register/resolve)
+│   ├── events.py               ← Event bus pub/sub
+│   ├── module.py               ← Module(ABC) com lifecycle
+│   └── exceptions.py           ← 12 exceções do domínio
+│
 ├── api/                       ← 🌍 API REST (FastAPI)
 │   ├── server.py              ← Monta app, CORS, static files
 │   ├── middleware.py          ← 🔐 JWT + RBAC (get_current_user, require_permission)
@@ -346,29 +373,36 @@ C:/
                CLI ou  │       │  Web (Streamlit)
                        │       │
                        ▼       ▼
-              ┌─────────────────────┐
-              │  main.py / app.py   │
-              └────────┬────────────┘
-                       │
-              ┌────────▼────────┐
-              │  agent.py       │ ← 🤖 Planejador ReAct
-              │  (5 steps)      │
-              └────────┬────────┘
-                       │ chama ferramentas
-                       ▼
-              ┌─────────────────┐
-              │   tools.py      │ ← 🛠️ 18 ferramentas
-              │   (c/ RBAC)     │
-              └──┬──────────┬───┘
-                 │          │
-         ┌───────▼──┐  ┌────▼────────┐
-         │ Módulos  │  │ Integrações │
-         │ internos │  │ GitHub/GitLab│
-         └───────┬──┘  └────┬────────┘
-                 │          │
-         ┌───────▼──────────▼────┐
-         │ SQLite + ChromaDB     │
-         └───────────────────────┘
+               ┌────────────────────────┐
+               │   main.py / api.server │
+               └───────────┬────────────┘
+                           │
+               ┌───────────▼────────────┐
+               │    core/ (Kernel)      │ ← 🏗️ Novo
+               │  init_core()           │
+               │  Container, EventBus,  │
+               │  Config tipada         │
+               └───────────┬────────────┘
+                           │
+               ┌───────────▼────────────┐
+               │  agent.py / tools.py   │ ← 🤖 ReAct
+               │  (5 steps, 18 tools)   │
+               └───────────┬────────────┘
+                           │ chama ferramentas
+                           ▼
+               ┌──────────────────────┐
+               │   tools.py           │ ← 🛠️ 18 ferramentas
+               │   (c/ RBAC)          │
+               └──┬──────────────┬────┘
+                  │              │
+          ┌───────▼────┐  ┌─────▼──────────┐
+          │ Módulos    │  │  Integrações   │
+          │ internos   │  │  GitHub/GitLab │
+          └───────┬────┘  └─────┬──────────┘
+                  │              │
+          ┌───────▼──────────────▼──────┐
+          │   SQLite + ChromaDB         │
+          └─────────────────────────────┘
 ```
 
 ---

@@ -98,14 +98,18 @@ class Container:
         """Check if a service is registered."""
         return name in self._services or name in self._factories
 
-    def register_module(self, module: Module) -> None:
+    def register_module(self, module: Module, autostart: bool = False) -> None:
         """Register a platform module.
 
         Args:
             module: A Module instance.
+            autostart: If True, immediately calls init() (+ start() if successful).
         """
         self._modules[module.name] = module
         self._services[module.name.lower()] = module
+        if autostart:
+            module.init()
+            module.start()
 
     def get_module(self, name: str) -> Optional[Module]:
         """Get a registered module by name."""

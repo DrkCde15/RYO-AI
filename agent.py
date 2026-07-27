@@ -136,3 +136,23 @@ def run_agent_command(match_or_text: Any, username: str, token=None, session_id=
     else:
         objective = str(match_or_text).strip()
     return run_agent(objective, username, token=token, session_id=session_id, status=status)
+
+
+def _try_orchestrator(objective: str, username: str, token=None, session_id=None):
+    try:
+        from core import get_container
+        c = get_container()
+        orchestrator = c.resolve("agent_orchestrator")
+        return orchestrator.run_agent(objective, username, token=token, session_id=session_id)
+    except Exception:
+        return None
+
+
+original_run_agent = run_agent
+
+
+def run_agent(objective: str, username: str, token=None, session_id=None, status=None):
+    result = _try_orchestrator(objective, username, token=token, session_id=session_id)
+    if result is not None:
+        return result
+    return original_run_agent(objective, username, token=token, session_id=session_id, status=status)
