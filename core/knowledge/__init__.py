@@ -1,4 +1,4 @@
-"""Knowledge — enhanced RAG pipeline for JARVIS.
+"""Knowledge — enhanced RAG pipeline for RYO.
 
 Layers:
   embedder.py     — EmbeddingService (sentence-transformers with fallback)

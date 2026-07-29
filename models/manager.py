@@ -7,7 +7,7 @@ import torch
 from models.cache import ModelCache
 from models.hardware import detect_device
 
-logger = logging.getLogger("JARVIS_MODEL_MANAGER")
+logger = logging.getLogger("RYO_MODEL_MANAGER")
 
 
 class ModelManager:

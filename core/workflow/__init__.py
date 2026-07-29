@@ -1,4 +1,4 @@
-"""Workflow Engine — DAG-based multi-step automation for JARVIS.
+"""Workflow Engine — DAG-based multi-step automation for RYO.
 
 Layers:
   definition.py — Workflow, WorkflowStep, WorkflowStatus, StepType

@@ -9,7 +9,7 @@ from pptx import Presentation
 from commands.constants import Colors
 from commands.voice import falar
 from ai_service import gerar_resposta_ia, extrair_params_ia
-from cli_design import jarvis_ask
+from cli_design import ryo_ask
 
 def encontrar_pasta(nome_pasta_usuario):
     home = os.path.expanduser("~")
@@ -53,11 +53,11 @@ def criar_arquivo(match, username, status=None):
     conteudo = params.get("conteudo") or ""
 
     if not nome:
-        nome = jarvis_ask("Como devo chamar este arquivo de texto, senhor? Por exemplo: notas.txt", status)
+        nome = ryo_ask("Como devo chamar este arquivo de texto, senhor? Por exemplo: notas.txt", status)
     if not nome:
         return "Operação cancelada — nenhum nome fornecido."
     if not conteudo:
-        conteudo = jarvis_ask("Certo. Qual será o conteúdo dele?", status)
+        conteudo = ryo_ask("Certo. Qual será o conteúdo dele?", status)
 
     caminho_completo = documentos / nome
     try:
@@ -83,12 +83,12 @@ def criar_codigo(match, username, session_id=None, status=None):
     nome_base = params.get("nome_arquivo") or ""
 
     if not linguagem:
-        linguagem = jarvis_ask("Senhor, qual linguagem de programação você quer usar? Ex: Python, JavaScript, Go...", status).lower()
+        linguagem = ryo_ask("Senhor, qual linguagem de programação você quer usar? Ex: Python, JavaScript, Go...", status).lower()
     if not linguagem:
         return "Operação cancelada — nenhuma linguagem informada."
 
     if not descricao:
-        descricao = jarvis_ask("Perfeito. Descreva o que esse código deve fazer, por favor.", status)
+        descricao = ryo_ask("Perfeito. Descreva o que esse código deve fazer, por favor.", status)
     if not descricao:
         return "Operação cancelada — nenhuma descrição fornecida."
 
@@ -107,7 +107,7 @@ def criar_codigo(match, username, session_id=None, status=None):
 
     ext = extensoes.get(linguagem, ".txt")
     if not nome_base:
-        nome_base = jarvis_ask("Qual nome devo dar a este arquivo? (sem extensão)", status) or "codigo_gerado"
+        nome_base = ryo_ask("Qual nome devo dar a este arquivo? (sem extensão)", status) or "codigo_gerado"
     nome_arquivo = nome_base.strip() + ext
     caminho = documentos / nome_arquivo
     try:
@@ -174,7 +174,7 @@ LINGUAGENS_POR_EXTENSAO = {
 
 def _confirmar_analise(match, username):
     nome = match.group(1).strip() if hasattr(match, 'group') else match
-    resposta = jarvis_ask(
+    resposta = ryo_ask(
         f"Deseja que eu analise '{nome}'? "
         "Posso ler o arquivo e, se for código, executar ferramentas como linters e testes. "
         "Digite SIM para autorizar.",
@@ -188,7 +188,7 @@ def _analisar_com_powershell(arquivo: Path, session_id: str, username: str):
     resultados = []
 
     if sufixo == ".py":
-        resposta = jarvis_ask(
+        resposta = ryo_ask(
             "Deseja rodar linters e testes neste arquivo Python? "
             "Posso executar ruff, mypy e pytest. Digite SIM para autorizar ou NAO para pular.",
         )
@@ -211,7 +211,7 @@ def _analisar_com_powershell(arquivo: Path, session_id: str, username: str):
                 except Exception as e:
                     resultados.append(f"--- {label} ---\n(erro: {e})")
     elif sufixo in (".js", ".ts", ".tsx", ".jsx"):
-        resposta = jarvis_ask(
+        resposta = ryo_ask(
             "Deseja rodar ESLint neste arquivo? Digite SIM para autorizar ou NAO para pular.",
         )
         if resposta.strip().lower() in {"sim", "s", "yes", "y"}:

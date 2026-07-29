@@ -1,4 +1,4 @@
-"""Simple in-process event bus for JARVIS platform.
+"""Simple in-process event bus for RYO platform.
 
 Provides pub/sub communication between modules without direct coupling.
 Future: can be backed by Redis/RabbitMQ for跨-process events.

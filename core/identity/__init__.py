@@ -1,4 +1,4 @@
-"""Identity — multi-tenant auth and identity for JARVIS.
+"""Identity — multi-tenant auth and identity for RYO.
 
 Layers:
   tenant.py   — TenantContext (thread-local), tenant-aware query helpers

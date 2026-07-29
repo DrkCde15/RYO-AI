@@ -21,14 +21,14 @@ class DocxRequest(BaseModel):
     title: str
     content: list[ContentBlock]
     filename: Optional[str] = None
-    author: str = "JARVIS"
+    author: str = "RYO"
 
 
 class PdfRequest(BaseModel):
     title: str
     content: list[ContentBlock]
     filename: Optional[str] = None
-    author: str = "JARVIS"
+    author: str = "RYO"
 
 
 class SlideBlock(BaseModel):
@@ -42,7 +42,7 @@ class PptxRequest(BaseModel):
     title: str
     slides: list[SlideBlock]
     filename: Optional[str] = None
-    author: str = "JARVIS"
+    author: str = "RYO"
 
 
 @router.post("/docx")

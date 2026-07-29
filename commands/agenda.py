@@ -7,7 +7,7 @@ from pathlib import Path
 from plyer import notification
 from commands.constants import Colors
 from commands.voice import falar
-from cli_design import jarvis_ask
+from cli_design import ryo_ask
 
 AGENDA_DIR = Path.home() / "Documents" / "Agenda"
 COLUNAS = ["Tarefa", "DataHora", "Status"]
@@ -52,13 +52,13 @@ def adicionar_tarefa(tarefa: str, data: str, hora: str | None, username: str):
 
 def adicionar_tarefa_interativa(match, username, status=None):
     try:
-        tarefa = jarvis_ask("Qual é a nova tarefa que devo agendar?", status)
+        tarefa = ryo_ask("Qual é a nova tarefa que devo agendar?", status)
         if not tarefa:
             return "Operação cancelada — nenhuma tarefa informada."
-        data = jarvis_ask("Para qual data? Use o formato DD/MM/AAAA.", status)
+        data = ryo_ask("Para qual data? Use o formato DD/MM/AAAA.", status)
         if not data:
             return "Operação cancelada — data não informada."
-        hora = jarvis_ask("Em qual horário? Use HH:MM. Se for o dia todo, deixe em branco.", status) or None
+        hora = ryo_ask("Em qual horário? Use HH:MM. Se for o dia todo, deixe em branco.", status) or None
         res = adicionar_tarefa(tarefa, data, hora, username)
         return res
     except Exception as e:
@@ -152,7 +152,7 @@ def checar_tarefas_atrasadas(username, modo='texto'):
     
     if atrasadas.empty: return "✅ Nenhuma tarefa atrasada!"
     
-    notification.notify(title="JARVIS - Atrasos", message=f"Você tem {len(atrasadas)} tarefas atrasadas!", timeout=10)
+    notification.notify(title="RYO - Atrasos", message=f"Você tem {len(atrasadas)} tarefas atrasadas!", timeout=10)
     return f"⚠ Você tem {len(atrasadas)} tarefa(s) atrasada(s)!"
 
 def inicializar_sistema_agenda(username):

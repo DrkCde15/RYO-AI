@@ -23,8 +23,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="JARVIS Enterprise API",
-    description="API corporativa do assistente JARVIS com RAG, RBAC, integrações e geração de documentos",
+    title="RYO Enterprise API",
+    description="API corporativa do assistente RYO com RAG, RBAC, integrações e geração de documentos",
     version="3.0.0",
     lifespan=lifespan,
 )
@@ -50,7 +50,7 @@ async def root_redirect():
 
 @app.get("/health")
 async def health_check():
-    return {"status": "ok", "service": "JARVIS Enterprise API"}
+    return {"status": "ok", "service": "RYO Enterprise API"}
 
 
 def start_server(host: str = "0.0.0.0", port: int = 8000, reload: bool = False):

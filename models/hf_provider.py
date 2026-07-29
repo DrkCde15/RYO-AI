@@ -8,7 +8,7 @@ from models.base import BaseProvider
 from models.manager import ModelManager
 from models.router import ModelRouter, TaskType
 
-logger = logging.getLogger("JARVIS_HF_PROVIDER")
+logger = logging.getLogger("RYO_HF_PROVIDER")
 
 
 class HuggingFaceProvider(BaseProvider):

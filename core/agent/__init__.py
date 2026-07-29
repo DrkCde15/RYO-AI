@@ -1,4 +1,4 @@
-"""Agent Orchestrator — managed agent execution for JARVIS.
+"""Agent Orchestrator — managed agent execution for RYO.
 
 Layers:
   tool.py         — BaseTool ABC, ToolContext, ToolResult, ToolSpec

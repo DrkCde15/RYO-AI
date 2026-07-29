@@ -16,7 +16,7 @@ from cli_design import (
     get_prompt_string,
 )
 
-SESSION_FILE = ".jarvis_session"
+SESSION_FILE = ".ryo_session"
 VOICE_COMMANDS = {"/voice", "/ouvir", "ouvir", "voz", "escutar", "microfone", "modo voz"}
 EXIT_COMMANDS = {"sair", "exit", "quit", "/sair", "/exit", "/quit"}
 LOGOUT_COMMANDS = {"logout", "/logout", "encerrar sessao", "trocar usuario"}
@@ -63,21 +63,21 @@ def _iniciar_mcp_server(username: str) -> None:
     import sys
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-    console.print("[brand]Servidor MCP JARVIS[/brand]")
+    console.print("[brand]Servidor MCP RYO[/brand]")
     console.print("")
     console.print("  Para usar com clientes MCP (Claude, Continue.dev, etc):")
     console.print("")
     console.print("  [dim]Opcao 1 - Instalar como comando (stdio):[/dim]")
-    console.print("    [command]mcp install jarvis_mcp/server.py --name JARVIS[/command]")
+    console.print("    [command]mcp install mcps/server.py --name RYO[/command]")
     console.print("")
     console.print("  [dim]Opcao 2 - Servidor HTTP (outro terminal):[/dim]")
-    console.print("    [command]mcp run jarvis_mcp/server.py --port 8321[/command]")
+    console.print("    [command]mcp run mcps/server.py --port 8321[/command]")
     console.print("    [dim]Depois configure o cliente MCP com URL:[/dim]")
     console.print("    [command]http://127.0.0.1:8321/sse[/command]")
     console.print("")
     console.print("[dim]Iniciando servidor MCP (stdio)... Pressione Ctrl+C para parar.[/dim]")
 
-    from jarvis_mcp.server import mcp
+    from mcps.server import mcp
     mcp.run(transport="stdio")
 
 def exibir_status_servicos() -> None:
@@ -397,4 +397,15 @@ def main() -> None:
             return
 
 if __name__ == "__main__":
-    main()
+    import sys
+    if "-cli" in sys.argv:
+        main()
+    else:
+        import subprocess
+        import os
+        streamlit_app_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "streamlit_app.py")
+        print("Iniciando Ryo AI em modo Streamlit...")
+        try:
+            subprocess.run([sys.executable, "-m", "streamlit", "run", streamlit_app_path])
+        except KeyboardInterrupt:
+            print("Streamlit encerrado.")

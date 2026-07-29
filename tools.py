@@ -4,7 +4,7 @@ import subprocess
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from cli_design import jarvis_ask
+from cli_design import ryo_ask
 from commands.agenda import agenda_hoje, listar_agenda
 from commands.ai_analysis import analisar_site
 from commands.files import abrir_pasta, analisar_arquivos, listar_arquivos
@@ -77,14 +77,14 @@ def confirm_tool(tool: ToolDefinition, args: dict[str, Any], context: ToolContex
             f"{args.get('command')}\n\n"
             "Digite SIM para autorizar."
         )
-        resposta = jarvis_ask(pergunta, context.status)
+        resposta = ryo_ask(pergunta, context.status)
         return resposta.strip().lower() in CONFIRMATION_WORDS
 
     pergunta = (
         f"O agente quer executar '{tool.name}' com argumentos {json.dumps(args, ensure_ascii=False)}. "
         "Digite SIM para autorizar."
     )
-    resposta = jarvis_ask(pergunta, context.status)
+    resposta = ryo_ask(pergunta, context.status)
     return resposta.strip().lower() in CONFIRMATION_WORDS
 
 

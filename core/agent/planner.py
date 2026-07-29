@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 
 MAX_STEPS = 5
 
-PLANNER_TEMPLATE = """Voce e o JARVIS, um planejador de agentes.
+PLANNER_TEMPLATE = """Voce e o RYO, um planejador de agentes.
 
 Objetivo: {objective}
 

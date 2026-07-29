@@ -16,7 +16,7 @@ from jose import JWTError, jwt  # type: ignore
 load_dotenv(override=True)
 
 BASE_DIR = Path(__file__).resolve().parent
-DEFAULT_DATABASE_PATH = BASE_DIR / "jarvis.sqlite3"
+DEFAULT_DATABASE_PATH = BASE_DIR / "ryo.sqlite3"
 
 SECRET_KEY = os.getenv("SECRET_KEY")
 ALGORITHM = "HS256"
@@ -38,7 +38,7 @@ ACCESS_TOKEN_EXPIRE_DAYS = obter_dias_expiracao_token()
 
 
 def obter_caminho_banco_sqlite():
-    configured_path = os.getenv("SQLITE_DB_PATH") or os.getenv("JARVIS_DB_PATH")
+    configured_path = os.getenv("SQLITE_DB_PATH") or os.getenv("RYO_DB_PATH")
     if not configured_path:
         return DEFAULT_DATABASE_PATH
 

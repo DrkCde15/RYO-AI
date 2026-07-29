@@ -1,27 +1,27 @@
-"""Domain exceptions for JARVIS platform.
+"""Domain exceptions for RYO platform.
 
-All exceptions inherit from JARVISError to allow callers to catch
+All exceptions inherit from RYOError to allow callers to catch
 a single base type when needed.
 """
 
 
-class JARVISError(Exception):
-    """Base exception for all JARVIS platform errors."""
+class RYOError(Exception):
+    """Base exception for all RYO platform errors."""
 
 
-class ConfigurationError(JARVISError):
+class ConfigurationError(RYOError):
     """Raised when application configuration is invalid or missing."""
 
 
-class ModuleError(JARVISError):
+class ModuleError(RYOError):
     """Raised when a module fails to initialize, start, or stop."""
 
 
-class ServiceNotFoundError(JARVISError, KeyError):
+class ServiceNotFoundError(RYOError, KeyError):
     """Raised when a requested service is not registered in the container."""
 
 
-class AIProviderError(JARVISError):
+class AIProviderError(RYOError):
     """Raised when an AI provider call fails."""
 
 
@@ -29,29 +29,29 @@ class AIProviderNotFoundError(AIProviderError):
     """Raised when the requested AI provider is not configured."""
 
 
-class DatabaseError(JARVISError):
+class DatabaseError(RYOError):
     """Raised on database connection or query failures."""
 
 
-class AuthenticationError(JARVISError):
+class AuthenticationError(RYOError):
     """Raised when user authentication fails."""
 
 
-class AuthorizationError(JARVISError):
+class AuthorizationError(RYOError):
     """Raised when a user lacks permission for an operation."""
 
 
-class IntegrationError(JARVISError):
+class IntegrationError(RYOError):
     """Raised when an external integration (GitHub, GitLab, etc.) fails."""
 
 
-class WorkflowError(JARVISError):
+class WorkflowError(RYOError):
     """Raised when a workflow execution fails."""
 
 
-class TenantError(JARVISError):
+class TenantError(RYOError):
     """Raised on multi-tenant isolation violations."""
 
 
-class EventError(JARVISError):
+class EventError(RYOError):
     """Raised when event bus operations fail."""

@@ -19,14 +19,14 @@ from dotenv import load_dotenv
 load_dotenv(override=True)
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
-DEFAULT_DATABASE_PATH = str(BASE_DIR / "jarvis.sqlite3")
+DEFAULT_DATABASE_PATH = str(BASE_DIR / "ryo.sqlite3")
 MEMORY_DB = ":memory:"
 
 _local = threading.local()
 
 
 def get_database_path() -> str:
-    configured = (os.getenv("SQLITE_DB_PATH") or os.getenv("JARVIS_DB_PATH") or "").strip()
+    configured = (os.getenv("SQLITE_DB_PATH") or os.getenv("RYO_DB_PATH") or "").strip()
     if not configured:
         return DEFAULT_DATABASE_PATH
     if configured == MEMORY_DB:

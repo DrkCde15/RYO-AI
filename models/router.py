@@ -2,7 +2,7 @@ import logging
 import os
 from enum import Enum
 
-logger = logging.getLogger("JARVIS_MODEL_ROUTER")
+logger = logging.getLogger("RYO_MODEL_ROUTER")
 
 
 class TaskType(Enum):

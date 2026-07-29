@@ -12,7 +12,7 @@ CHROMA_PERSIST_DIR = Path(__file__).resolve().parent.parent.parent / "chroma_db"
 
 
 class VectorStore:
-    def __init__(self, collection_name: str = "jarvis_documents",
+    def __init__(self, collection_name: str = "ryo_documents",
                  persist_dir: str = "", embedder: EmbeddingService | None = None) -> None:
         self._collection_name = collection_name
         self._persist_dir = persist_dir or str(CHROMA_PERSIST_DIR)

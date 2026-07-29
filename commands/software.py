@@ -10,12 +10,12 @@ import winapps
 from commands.constants import Colors
 from commands.voice import falar
 from commands.permissions import is_admin, relancar_como_admin
-from cli_design import jarvis_ask
+from cli_design import ryo_ask
 
 RESPOSTAS_CONFIRMADAS = {"sim", "s", "yes", "y"}
 
 def confirmar_instalacao(programa, status=None):
-    resposta = jarvis_ask(
+    resposta = ryo_ask(
         f"Vou instalar '{programa}' usando Chocolatey. Digite SIM para continuar.",
         status,
     )
@@ -58,7 +58,7 @@ def instalar_programa_via_cmd_admin(programa=None, username=None, status=None):
         return "Operacao cancelada."
 
     if not is_admin():
-        print(f"\n{Colors.YELLOW}Reiniciando o JARVIS como Administrador para instalar '{programa}'...{Colors.RESET}")
+        print(f"\n{Colors.YELLOW}Reiniciando o RYO como Administrador para instalar '{programa}'...{Colors.RESET}")
         falar("Vou reiniciar o sistema para instalar o programa solicitado.")
         relancar_como_admin()
         return

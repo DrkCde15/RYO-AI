@@ -9,7 +9,7 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def _setup():
-    db_path = os.path.join(tempfile.gettempdir(), "jarvis_test_phase3.sqlite3")
+    db_path = os.path.join(tempfile.gettempdir(), "ryo_test_phase3.sqlite3")
     os.environ["SQLITE_DB_PATH"] = db_path
     os.environ["AI_PROVIDER"] = "groq"
     os.environ["API_GROQ"] = "test-key-123"
@@ -105,8 +105,8 @@ def test_gateway_uses_correct_system_prompt():
     from core.ai.gateway import _build_system_prompt
 
     prompt = _build_system_prompt()
-    assert "JARVIS" in prompt
+    assert "RYO" in prompt
     assert "assistente tecnico" in prompt
 
     prompt_with_user = _build_system_prompt("testuser")
-    assert "JARVIS" in prompt_with_user
+    assert "RYO" in prompt_with_user

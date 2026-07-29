@@ -6,7 +6,7 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def _db_env():
-    db_path = os.path.join(tempfile.gettempdir(), "jarvis_test_id.sqlite3")
+    db_path = os.path.join(tempfile.gettempdir(), "ryo_test_id.sqlite3")
     os.environ["SQLITE_DB_PATH"] = db_path
     yield
     if os.path.exists(db_path):

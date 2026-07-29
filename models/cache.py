@@ -1,7 +1,7 @@
 import gc
 import logging
 
-logger = logging.getLogger("JARVIS_MODEL_CACHE")
+logger = logging.getLogger("RYO_MODEL_CACHE")
 
 
 class ModelCache:

@@ -5,10 +5,10 @@ from pathlib import Path
 import requests
 import streamlit as st
 
-API = os.getenv("JARVIS_API_URL", "http://localhost:8000/api/v1")
+API = os.getenv("RYO_API_URL", "http://localhost:8000/api/v1")
 
 st.set_page_config(
-    page_title="JARVIS Enterprise",
+    page_title="RYO Enterprise",
     page_icon="🤖",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -39,7 +39,7 @@ def api(method, path, **kwargs):
 
 
 def login_register():
-    st.title("🤖 JARVIS Enterprise")
+    st.title("🤖 RYO Enterprise")
     tab1, tab2 = st.tabs(["Entrar", "Criar Conta"])
     with tab1:
         with st.form("login"):
@@ -66,7 +66,7 @@ def login_register():
 
 
 def main_dashboard():
-    st.sidebar.title(f"🤖 JARVIS")
+    st.sidebar.title(f"🤖 RYO")
     st.sidebar.write(f"👤 {st.session_state.user}")
     if st.sidebar.button("Sair"):
         st.session_state.clear()
@@ -74,7 +74,7 @@ def main_dashboard():
 
     tab = st.sidebar.radio("Navegar", ["📄 RAG", "📝 Documentos", "🐙 GitHub", "🦊 GitLab"])
     st.sidebar.markdown("---")
-    st.sidebar.caption("JARVIS Enterprise v3.0")
+    st.sidebar.caption("RYO Enterprise v3.0")
 
     if tab == "📄 RAG":
         render_rag()

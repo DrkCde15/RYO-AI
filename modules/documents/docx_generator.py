@@ -9,7 +9,7 @@ def generate_docx(
     title: str,
     content: list[dict],
     filename: Optional[str] = None,
-    author: str = "JARVIS",
+    author: str = "RYO",
     template_path: Optional[str] = None,
 ) -> str:
     from docx import Document

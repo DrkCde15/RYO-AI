@@ -1,4 +1,4 @@
-"""Base module class for JARVIS platform.
+"""Base module class for RYO platform.
 
 All platform modules follow this lifecycle:
   1. __init__   — receive dependencies (no side effects)
@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 
 
 class Module(ABC):
-    """Abstract base class for all JARVIS modules.
+    """Abstract base class for all RYO modules.
 
     Each module represents a bounded capability (e.g., AI gateway,
     identity, knowledge, MCP manager) with a managed lifecycle.

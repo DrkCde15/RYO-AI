@@ -1,5 +1,5 @@
 .env
-.jenv/
+.venv/
 chroma_db/
 output/
 uploads/*
@@ -14,7 +14,7 @@ __pycache__/
 *.log
 PyWhatKit_DB.txt
 .vscode/
-.jarvis_session
+.ryo_session
 .pytest_cache/
 dist/
 *.egg-info/

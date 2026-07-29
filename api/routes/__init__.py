@@ -19,4 +19,4 @@ router.include_router(gitlab_router, prefix="/gitlab", tags=["Integração GitLa
 
 @router.get("/routes")
 async def list_routes():
-    return {"message": "JARVIS API v3.0 - Rotas disponíveis em /docs"}
+    return {"message": "RYO API v3.0 - Rotas disponíveis em /docs"}

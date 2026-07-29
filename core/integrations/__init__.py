@@ -1,4 +1,4 @@
-"""Integrations — managed third-party service connections for JARVIS.
+"""Integrations — managed third-party service connections for RYO.
 
 Layers:
   base.py     — BaseIntegration ABC, IntegrationConfig

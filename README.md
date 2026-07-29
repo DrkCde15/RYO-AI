@@ -1,4 +1,4 @@
-# 🤖 J.A.R.V.I.S — Assistente Corporativo com IA
+# 🤖 RYO-AI — Assistente Corporativo com IA
 
 Assistente pessoal inteligente com **CLI por texto/voz**, **API REST**, **interface web (Streamlit)**, **RAG**, **RBAC**, **geração de documentos**, **integração GitHub/GitLab**, **análise de código**, **sandbox Docker** e **modelos locais offline**.
 
@@ -24,7 +24,7 @@ Assistente pessoal inteligente com **CLI por texto/voz**, **API REST**, **interf
 
 ### 🏗️ Core Architecture — Kernel da Plataforma
 
-O Core é a fundação da plataforma JARVIS, responsável por coordenar todos os módulos sem acoplamento direto entre eles.
+O Core é a fundação da plataforma RYO, responsável por coordenar todos os módulos sem acoplamento direto entre eles.
 
 - **Config centralizada** (`core/config.py`): settings tipadas via pydantic-settings, lê `.env` uma única vez, compatível com `os.getenv()` legado
 - **DI Container** (`core/container.py`): `register()` / `resolve()` / `register_factory()` para injeção de dependência sem acoplamento
@@ -115,8 +115,8 @@ Container
 
 ### 1. Ambiente virtual
 ```powershell
-python -m venv jenv
-.\jenv\Scripts\activate
+python -m venv .venv
+.\.venv\Scripts\activate
 ```
 
 ### 2. Dependências
@@ -145,7 +145,7 @@ API_GROQ=sua_chave_groq
 MODEL_NAME=groq/compound-mini
 GROQ_BASE_URL=https://api.groq.com/openai/v1
 GROQ_TIMEOUT=30
-JARVIS_DB_PATH=jarvis.sqlite3
+RYO_DB_PATH=ryo.sqlite3
 
 # Local Models (Hugging Face Transformers)
 USE_LOCAL_MODELS=false          # true para ativar modelos locais
@@ -168,18 +168,22 @@ FALLBACK_PROVIDER=openrouter    # provedor fallback se o modelo local falhar
 
 ### CLI (modo clássico)
 ```powershell
-python main.py
+# Usando o executável global instalado:
+ryo-ai
+
+# Ou executando o script principal com a flag:
+python main.py -cli
 ```
 
 ### MCP Server
 ```powershell
-# Dentro do JARVIS, digite /mcps para iniciar o servidor MCP (stdio)
+# Dentro do RYO, digite /mcps para iniciar o servidor MCP (stdio)
 
 # Ou em outro terminal (transporte SSE na porta 8321):
-mcp run jarvis_mcp/server.py --port 8321
+mcp run mcps/server.py --port 8321
 
 # Ou instalar como comando para clientes MCP:
-mcp install jarvis_mcp/server.py --name JARVIS
+mcp install mcps/server.py --name RYO
 ```
 
 Comandos no chat:
@@ -203,8 +207,8 @@ python -m api.server
 # Terminal 1: API
 python -m api.server
 
-# Terminal 2: Streamlit
-streamlit run streamlit_app.py
+# Terminal 2: Streamlit (inicialização automática)
+python main.py
 ```
 
 ### Testes
@@ -216,7 +220,7 @@ python -m pytest tests/ -v    # 40 testes
 
 ## 🧠 Modelos Locais (Hugging Face)
 
-O J.A.R.V.I.S. suporta inferência offline completa usando Transformers + Hugging Face.
+O RYO suporta inferência offline completa usando Transformers + Hugging Face.
 
 ### Como funciona
 
@@ -344,7 +348,7 @@ C:/
 │   ├── github/client.py       ← GitHubClient (repos, commits, PRs, diff)
 │   └── gitlab/client.py       ← GitLabClient (projects, commits, MRs, pipelines)
 │
-├── jarvis_mcp/                ← 🔌 MCP Server (40 tools, FastMCP)
+├── mcps/                ← 🔌 MCP Server (40 tools, FastMCP)
 │   ├── __init__.py
 │   └── server.py              ← Ferramentas: agenda, sistema, GitHub, GitLab, RAG, etc.
 │

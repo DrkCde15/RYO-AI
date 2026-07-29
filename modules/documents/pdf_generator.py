@@ -9,7 +9,7 @@ def generate_pdf(
     title: str,
     content: list[dict],
     filename: Optional[str] = None,
-    author: str = "JARVIS",
+    author: str = "RYO",
 ) -> str:
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle

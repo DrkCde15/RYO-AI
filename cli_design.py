@@ -55,7 +55,7 @@ COMMANDS = [
     ("/adicionar tarefa", "Adicionar nova tarefa na agenda"),
     ("/criar conta", "Criar nova conta de usuário"),
     ("/configurar ia", "Configurar provedor de IA"),
-    ("/mcps", "Iniciar servidor MCP para conectar ferramentas JARVIS"),
+    ("/mcps", "Iniciar servidor MCP para conectar ferramentas RYO"),
 ]
 
 
@@ -101,17 +101,17 @@ def get_input() -> str:
         return ""
 
 
-JARVIS_LOGO = r"""
-       _     ___   ____   __     __  ___   ____  
-      | |   / _ \ |  _ \  \ \   / / |_ _| / ___| 
-   _  | |  | |_| || |_) |  \ \ / /   | |  \___ \ 
-  | |_| |  |  _  ||  _ <    \ V /    | |   ___) |
-   \___/   |_| |_||_| \_\    \_/    |___| |____/ 
+RYO_LOGO = r"""
+  ____   __   __   ___  
+ |  _ \  \ \ / /  / _ \ 
+ | |_) |  \ V /  | | | |
+ |  _ <    | |   | |_| |
+ |_| \_\   |_|    \___/ 
 """
 
 def print_banner() -> None:
     """Banner estilizado com ASCII Art e Panel."""
-    logo_text = Text(JARVIS_LOGO, style="error", justify="center")
+    logo_text = Text(RYO_LOGO, style="error", justify="center")
     subtitle = Text("INTELLIGENT SYSTEM ASSISTANT", style="error", justify="center")
     
     panel = Panel(
@@ -127,7 +127,7 @@ def print_banner() -> None:
 
 def print_help() -> None:
     """Menu de ajuda usando Table do Rich."""
-    table = Table(title="[error]Centro de Comandos J.A.R.V.I.S[/error]", show_header=True, header_style="error", border_style="error")
+    table = Table(title="[error]Centro de Comandos RYO[/error]", show_header=True, header_style="error", border_style="error")
     
     table.add_column("Comando", style="error")
     table.add_column("Descrição", style="error")
@@ -138,7 +138,7 @@ def print_help() -> None:
         ("/voice", "Ativa o microfone para comando de voz", "Interação"),
         ("/api", "Configura provedor, chave e modelo de IA", "Configuração"),
         ("/logout", "Encerra a sessão do usuário atual", "Sessão"),
-        ("/mcps", "Inicia servidor MCP com as ferramentas JARVIS", "Sistema"),
+        ("/mcps", "Inicia servidor MCP com as ferramentas RYO", "Sistema"),
         ("/exit", "Fecha o assistente", "Sistema"),
     ]
     
@@ -184,7 +184,7 @@ def print_assistant_response(text: str) -> None:
     md = Markdown(text)
     panel = Panel(
         md,
-        title="[assistant]🤖 JARVIS[/assistant]",
+        title="[assistant]🤖 RYO[/assistant]",
         title_align="left",
         border_style="error",
         padding=(1, 2)
@@ -202,7 +202,7 @@ def get_prompt_string(prefix: str = "Você") -> str:
         return f"\n[user]{prefix}[/user] [error]❯[/error] "
     return f"\n[error]{prefix} ❯[/error] "
 
-def jarvis_ask(pergunta: str, status=None) -> str:
+def ryo_ask(pergunta: str, status=None) -> str:
     """Faz uma pergunta ao usuário pausando o spinner e usando a voz, se possível."""
     if status:
         status.stop()
@@ -213,7 +213,7 @@ def jarvis_ask(pergunta: str, status=None) -> str:
     except Exception:
         pass
         
-    console.print(f"\n[assistant]🤖 JARVIS:[/assistant] [dim]{pergunta}[/dim]")
+    console.print(f"\n[assistant]🤖 RYO:[/assistant] [dim]{pergunta}[/dim]")
     resposta = console.input(get_prompt_string()).strip()
     
     if status:

@@ -1,16 +1,16 @@
 [build-system]
 requires = ["setuptools>=68.0"]
-build-backend = "setuptools.backends._legacy:_Backend"
+build-backend = "setuptools.build_meta"
 
 [project]
-name = "jarvis"
+name = "ryo"
 version = "3.1.0"
 description = "J.A.R.V.I.S - Enterprise AI Assistant"
 readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}
 authors = [
-    {name = "JARVIS Team"},
+    {name = "RYO Team"},
 ]
 
 dependencies = [
@@ -65,11 +65,19 @@ dependencies = [
 gpu = ["bitsandbytes"]
 
 [project.scripts]
-jarvis = "main:main"
-jarvis-api = "api.server:start_server"
-jarvis-mcp = "mcp.server:main"
+ryo = "main:main"
+ryo-ai = "main:main"
+ryo-api = "api.server:start_server"
+ryo-mcp = "mcp.server:main"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = ["test_*.py"]
 python_functions = ["test_*"]
+
+[tool.setuptools]
+py-modules = ["agent", "ai_service", "cli_design", "intent_manager", "main", "memory", "streamlit_app", "tools"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+exclude = ["tests*", "docs*"]

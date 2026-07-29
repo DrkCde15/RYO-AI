@@ -9,7 +9,7 @@ from getpass import getpass
 from playwright.sync_api import sync_playwright
 from commands.constants import Colors
 from commands.voice import falar
-from cli_design import jarvis_ask
+from cli_design import ryo_ask
 from ai_service import extrair_params_ia
 from memory import (
     registrar_log,
@@ -37,7 +37,7 @@ def enviar_whatsapp(match, username=None, status=None):
 
         # Só pergunta o que não foi encontrado na mensagem
         if not numero:
-            numero = jarvis_ask(
+            numero = ryo_ask(
                 "Para qual número devo enviar a mensagem? Por favor, inclua o código do país. Ex: +5511999999999",
                 status
             )
@@ -45,7 +45,7 @@ def enviar_whatsapp(match, username=None, status=None):
             return "❌ Número de destino não informado."
 
         if not mensagem_texto:
-            mensagem_texto = jarvis_ask("E o que devo dizer?", status)
+            mensagem_texto = ryo_ask("E o que devo dizer?", status)
         if not mensagem_texto:
             return "❌ Mensagem vazia, operação cancelada."
 
@@ -82,11 +82,11 @@ def enviar_whatsapp_agendado(match, username=None, status=None):
 def enviar_whatsapp_grupo(match, username=None, status=None):
     """Envia mensagem para grupo usando ID via Playwright"""
     try:
-        grupo_id = jarvis_ask(
+        grupo_id = ryo_ask(
             "📝 Para qual grupo devo enviar? Cole o ID do grupo (termina com @g.us):",
             status
         )
-        mensagem = jarvis_ask("E o que devo dizer ao grupo?", status)
+        mensagem = ryo_ask("E o que devo dizer ao grupo?", status)
 
         if not grupo_id or not mensagem:
             return "ID do grupo e mensagem são obrigatórios."
@@ -138,7 +138,7 @@ def enviar_email(match=None, username=None, status=None):
         remetente = email_salvo
         senha = senha_salva
     else:
-        remetente = jarvis_ask(
+        remetente = ryo_ask(
             "Qual é o seu endereço de e-mail Gmail que devo usar para enviar?",
             status
         )
@@ -154,17 +154,17 @@ def enviar_email(match=None, username=None, status=None):
     mensagem = params.get("corpo") or ""
 
     if not destinatario:
-        destinatario = jarvis_ask("Para qual endereço de e-mail devo enviar?", status)
+        destinatario = ryo_ask("Para qual endereço de e-mail devo enviar?", status)
     if not destinatario:
         return "❌ Destinatário não informado."
 
     if not assunto:
-        assunto = jarvis_ask("Qual será o assunto do e-mail?", status)
+        assunto = ryo_ask("Qual será o assunto do e-mail?", status)
 
     if not mensagem:
-        mensagem = jarvis_ask("Pode me ditar a mensagem completa? (Em uma única resposta)", status)
+        mensagem = ryo_ask("Pode me ditar a mensagem completa? (Em uma única resposta)", status)
 
-    resp_anexo = jarvis_ask("Deseja anexar algum arquivo? Se sim, informe o caminho completo. Se não, deixe em branco.", status)
+    resp_anexo = ryo_ask("Deseja anexar algum arquivo? Se sim, informe o caminho completo. Se não, deixe em branco.", status)
     anexo = None
     if resp_anexo and os.path.isfile(resp_anexo):
         anexo = resp_anexo

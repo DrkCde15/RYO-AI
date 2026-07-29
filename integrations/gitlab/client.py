@@ -13,7 +13,7 @@ class GitLabClient:
     def _headers(self):
         return {
             "PRIVATE-TOKEN": self.token,
-            "User-Agent": "JARVIS-Enterprise",
+            "User-Agent": "RYO-Enterprise",
         }
 
     def _request(self, method: str, path: str, **kwargs):

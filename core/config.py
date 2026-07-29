@@ -1,4 +1,4 @@
-"""Centralized configuration for JARVIS platform.
+"""Centralized configuration for RYO platform.
 
 Reads .env once via pydantic-settings and provides typed settings
 to all modules. Backward compatible — existing os.getenv() calls
@@ -46,7 +46,7 @@ class Settings(BaseSettings):
     local_temperature: float = 0.7
 
     sqlite_db_path: str = ""
-    jarvis_db_path: str = ""
+    ryo_db_path: str = ""
 
     github_token: str = ""
     gitlab_token: str = ""

@@ -28,7 +28,7 @@ class RAGEngine:
             )
             self._embedding_function = self._get_embedding_function()
             self._collection = self._chroma_client.get_or_create_collection(
-                name="jarvis_documents",
+                name="ryo_documents",
                 embedding_function=self._embedding_function,
             )
         except ImportError:
@@ -123,4 +123,4 @@ class RAGEngine:
     def get_collection_stats(self) -> dict:
         self._lazy_init()
         count = self._collection.count()
-        return {"total_chunks": count, "collection_name": "jarvis_documents"}
+        return {"total_chunks": count, "collection_name": "ryo_documents"}

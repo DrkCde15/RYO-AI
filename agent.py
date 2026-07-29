@@ -26,7 +26,7 @@ def build_planner_prompt(objective: str, observations: list[str]):
     observations_text = "\n".join(observations) if observations else "Nenhuma observacao ainda."
 
     return (
-        "Voce e o planejador de um agente local chamado JARVIS.\n"
+        "Voce e o planejador de um agente local chamado RYO.\n"
         "Escolha somente uma proxima acao por resposta, usando uma ferramenta disponivel.\n"
         "Use execute_powershell apenas quando o usuario pedir terminal/PowerShell/ps1/comando "
         "ou quando nenhuma ferramenta dedicada resolver a tarefa.\n"

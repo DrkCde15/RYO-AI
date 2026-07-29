@@ -10,10 +10,10 @@ import requests
 from PIL import ImageGrab
 from commands.constants import Colors
 from commands.voice import falar
-from cli_design import jarvis_ask
+from cli_design import ryo_ask
 
 RESPOSTAS_CONFIRMADAS = {"sim", "s", "yes", "y"}
-RECORDINGS_DIR = Path.home() / "Videos" / "JARVIS_Recordings"
+RECORDINGS_DIR = Path.home() / "Videos" / "RYO_Recordings"
 RECORDING_INTERVAL_SECONDS = 0.5
 MAX_RECORDING_FRAMES = 600
 _recording_stop_event = threading.Event()
@@ -22,7 +22,7 @@ _recording_frames = []
 _recording_started_at = None
 
 def confirmar_acao_sensivel(pergunta, status=None):
-    resposta = jarvis_ask(f"{pergunta} Digite SIM para continuar.", status)
+    resposta = ryo_ask(f"{pergunta} Digite SIM para continuar.", status)
     return resposta.strip().lower() in RESPOSTAS_CONFIRMADAS
 
 def verificar_atualizacoes(match, username):
@@ -141,7 +141,7 @@ def iniciar_gravacao_sistema(match=None, username=None):
     _recording_started_at = datetime.now()
     _recording_thread = threading.Thread(target=gravar_tela_em_background, daemon=True)
     _recording_thread.start()
-    return "Gravacao de tela iniciada. Diga 'jarvis pare a gravacao' para finalizar."
+    return "Gravacao de tela iniciada. Diga 'ryo pare a gravacao' para finalizar."
 
 
 def parar_gravacao_sistema(match=None, username=None):
@@ -158,7 +158,7 @@ def parar_gravacao_sistema(match=None, username=None):
 
     RECORDINGS_DIR.mkdir(parents=True, exist_ok=True)
     started_at = _recording_started_at or datetime.now()
-    output_path = RECORDINGS_DIR / f"jarvis_recording_{started_at.strftime('%Y%m%d_%H%M%S')}.gif"
+    output_path = RECORDINGS_DIR / f"ryo_recording_{started_at.strftime('%Y%m%d_%H%M%S')}.gif"
 
     first_frame, *extra_frames = _recording_frames
     first_frame.save(

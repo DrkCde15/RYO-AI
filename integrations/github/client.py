@@ -14,7 +14,7 @@ class GitHubClient:
         return {
             "Authorization": f"Bearer {self.token}",
             "Accept": "application/vnd.github.v3+json",
-            "User-Agent": "JARVIS-Enterprise",
+            "User-Agent": "RYO-Enterprise",
         }
 
     def _request(self, method: str, path: str, **kwargs):

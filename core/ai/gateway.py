@@ -45,7 +45,7 @@ def _build_system_prompt(username: str | None = None) -> str:
             pass
 
     return (
-        "Voce e o JARVIS, um assistente tecnico em portugues do Brasil.\n"
+        "Voce e o RYO, um assistente tecnico em portugues do Brasil.\n"
         "Seja pratico, claro e objetivo.\n"
         "Quando estiver operando como agente, planeje passos pequenos, use apenas ferramentas permitidas "
         "e solicite confirmacao antes de qualquer acao sensivel, destrutiva ou com impacto externo.\n"

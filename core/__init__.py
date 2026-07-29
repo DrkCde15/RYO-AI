@@ -1,6 +1,6 @@
-"""JARVIS Core — Application Kernel.
+"""RYO Core — Application Kernel.
 
-The core is the foundation of the JARVIS platform. It provides:
+The core is the foundation of the RYO platform. It provides:
 
 - Configuration management       (core.config)
 - Dependency injection           (core.container)
@@ -24,7 +24,7 @@ from core.exceptions import (
     DatabaseError,
     EventError,
     IntegrationError,
-    JARVISError,
+    RYOError,
     ModuleError,
     ServiceNotFoundError,
     TenantError,
@@ -42,7 +42,7 @@ __all__ = [
     "Events",
     "Module",
     "init_core",
-    "JARVISError",
+    "RYOError",
     "ConfigurationError",
     "ModuleError",
     "ServiceNotFoundError",
@@ -61,7 +61,7 @@ _core_container: Container | None = None
 
 
 def init_core(reload_config: bool = False) -> Container:
-    """Initialize the JARVIS Core infrastructure.
+    """Initialize the RYO Core infrastructure.
 
     Call once at application startup. Sets up configuration,
     event bus, and service container. Returns the Container

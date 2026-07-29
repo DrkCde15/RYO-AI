@@ -1,4 +1,4 @@
-"""AI Gateway — unified provider abstraction for JARVIS.
+"""AI Gateway — unified provider abstraction for RYO.
 
 Layers:
   provider.py      — BaseProvider, AIResponse, ProviderConfig, ChatMessage

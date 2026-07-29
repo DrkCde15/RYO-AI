@@ -65,7 +65,7 @@ def limpar_nome_arquivo(nome):
 
 def baixar_video_youtube(url, username, modo='texto'):
     try:
-        output_path = Path.home() / "Downloads" / "JARVIS_Videos"
+        output_path = Path.home() / "Downloads" / "RYO_Videos"
         output_path.mkdir(parents=True, exist_ok=True)
         
         ydl_opts = {
@@ -80,7 +80,7 @@ def baixar_video_youtube(url, username, modo='texto'):
 
 def baixar_audio_youtube(url, username, modo='texto'):
     try:
-        output_path = Path.home() / "Downloads" / "JARVIS_Audio"
+        output_path = Path.home() / "Downloads" / "RYO_Audio"
         output_path.mkdir(parents=True, exist_ok=True)
         
         ydl_opts = {

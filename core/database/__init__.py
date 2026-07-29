@@ -1,4 +1,4 @@
-"""Unified database layer for JARVIS platform.
+"""Unified database layer for RYO platform.
 
 Single source of truth for:
 - Connection management (core/database/connection.py)

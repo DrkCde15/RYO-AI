@@ -1,6 +1,6 @@
 import logging
 
-logger = logging.getLogger("JARVIS_HARDWARE")
+logger = logging.getLogger("RYO_HARDWARE")
 
 
 def detect_device() -> str:

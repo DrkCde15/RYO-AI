@@ -9,7 +9,7 @@ def generate_pptx(
     title: str,
     slides: list[dict],
     filename: Optional[str] = None,
-    author: str = "JARVIS",
+    author: str = "RYO",
     template_path: Optional[str] = None,
 ) -> str:
     from pptx import Presentation
@@ -56,7 +56,7 @@ def generate_pptx(
     # Title slide
     title_slide = prs.slides.add_slide(blank_layout)
     _add_textbox(title_slide, 1, 2.5, 11.3, 2, title, font_size=36, bold=True, alignment=PP_ALIGN.CENTER)
-    _add_textbox(title_slide, 1, 4.5, 11.3, 1, f"Gerado por JARVIS • {author}", font_size=14, color=RGBColor(0x66, 0x66, 0x66), alignment=PP_ALIGN.CENTER)
+    _add_textbox(title_slide, 1, 4.5, 11.3, 1, f"Gerado por RYO • {author}", font_size=14, color=RGBColor(0x66, 0x66, 0x66), alignment=PP_ALIGN.CENTER)
 
     # Content slides
     for slide_data in slides:

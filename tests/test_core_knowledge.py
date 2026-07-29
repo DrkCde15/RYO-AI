@@ -7,7 +7,7 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def _db_env():
-    db_path = os.path.join(tempfile.gettempdir(), "jarvis_test_knowledge.sqlite3")
+    db_path = os.path.join(tempfile.gettempdir(), "ryo_test_knowledge.sqlite3")
     os.environ["SQLITE_DB_PATH"] = db_path
     os.environ["AI_PROVIDER"] = "groq"
     os.environ["API_GROQ"] = "test-key-123"

@@ -162,62 +162,62 @@ def executar_handler(funcao, match, username, token=None, session_id=None, statu
     return fn(match, username, **kwargs)
 
 # Padrões de comandos expandidos para Linguagem Natural
-# Aceitam com ou sem '/', prefixo 'jarvis' e variações de frases comuns
+# Aceitam com ou sem '/', prefixo 'ryo' e variações de frases comuns
 padroes = [
     # E-mail
-    (re.compile(r'\/?(?:jarvis\s+)?(?:por\s+favor\s+)?(?:enviar\s+)?e-?mail\b', re.IGNORECASE), enviar_email),
+    (re.compile(r'\/?(?:ryo\s+)?(?:por\s+favor\s+)?(?:enviar\s+)?e-?mail\b', re.IGNORECASE), enviar_email),
     
     # Aplicativos
-    (re.compile(r'\/?(?:jarvis\s+)?(?:quais\s+|listar\s+)(?:os\s+)?(?:apps|aplicativos)\b', re.IGNORECASE), listar_aplicativos_winapps),
-    (re.compile(r'\/?(?:jarvis\s+)?(?:me\s+dê\s+)?info(?:rmaçõ?es)?\s+(?:do\s+|sobre\s+o\s+)?(?:app|aplicativo)\s+(.+)', re.IGNORECASE), lambda m, u: info_aplicativo_winapps(m.group(1).strip(), u)),
-    (re.compile(r'\/?(?:jarvis\s+)?desinstalar\s+(?:o\s+)?(?:app|aplicativo)\s+(.+)', re.IGNORECASE), lambda m, u: desinstalar_app_winapps(m.group(1).strip(), u)),
+    (re.compile(r'\/?(?:ryo\s+)?(?:quais\s+|listar\s+)(?:os\s+)?(?:apps|aplicativos)\b', re.IGNORECASE), listar_aplicativos_winapps),
+    (re.compile(r'\/?(?:ryo\s+)?(?:me\s+dê\s+)?info(?:rmaçõ?es)?\s+(?:do\s+|sobre\s+o\s+)?(?:app|aplicativo)\s+(.+)', re.IGNORECASE), lambda m, u: info_aplicativo_winapps(m.group(1).strip(), u)),
+    (re.compile(r'\/?(?:ryo\s+)?desinstalar\s+(?:o\s+)?(?:app|aplicativo)\s+(.+)', re.IGNORECASE), lambda m, u: desinstalar_app_winapps(m.group(1).strip(), u)),
 
     # WhatsApp
-    (re.compile(r'\/?(?:jarvis\s+)?(?:enviar\s+)?whatsapp\s+(?:para\s+|no\s+)?grupo\b', re.IGNORECASE), enviar_whatsapp_grupo),
-    (re.compile(r'\/?(?:jarvis\s+)?(?:enviar\s+)?whatsapp\s+agendado\b', re.IGNORECASE), enviar_whatsapp_agendado),
-    (re.compile(r'\/?(?:jarvis\s+)?(?:enviar\s+)?whatsapp\b', re.IGNORECASE), enviar_whatsapp),
+    (re.compile(r'\/?(?:ryo\s+)?(?:enviar\s+)?whatsapp\s+(?:para\s+|no\s+)?grupo\b', re.IGNORECASE), enviar_whatsapp_grupo),
+    (re.compile(r'\/?(?:ryo\s+)?(?:enviar\s+)?whatsapp\s+agendado\b', re.IGNORECASE), enviar_whatsapp_agendado),
+    (re.compile(r'\/?(?:ryo\s+)?(?:enviar\s+)?whatsapp\b', re.IGNORECASE), enviar_whatsapp),
     
     # YouTube e Pesquisa
-    (re.compile(r'\/?(?:jarvis\s+)?(?:abra|abrir|inicie|iniciar)\s+(?:uma\s+)?(?:guia|aba|janela)\s+(?:anonima|an[oô]nima|incognita|inc[oó]gnita)(?:\s+(?:no|na|pelo|pela)\s+(?:navegador\s+)?([a-zA-Z0-9\.\-_ ]+?))?\s+e\s+(?:pesquise|pesquisar|procure|procurar)\s+(?:sobre\s+|por\s+)?(.+)$', re.IGNORECASE), pesquisar_anonimo_abrir_comando),
-    (re.compile(r'\/?(?:jarvis\s+)?(?:pesquise|pesquisar|procure|procurar)\s+(?:sobre\s+|por\s+)?(.+?)\s+(?:em|na|numa|em uma)\s+(?:guia|aba|janela)\s+(?:anonima|an[oô]nima|incognita|inc[oó]gnita)(?:\s+(?:no|na|pelo|pela)\s+(?:navegador\s+)?([a-zA-Z0-9\.\-_ ]+))?$', re.IGNORECASE), pesquisar_anonimo_final_comando),
-    (re.compile(r'\/?(?:jarvis\s+)?(?:inicie|iniciar|abra|abrir)\s+(?:o\s+)?([a-zA-Z0-9\.\-_ ]+?)\s+e\s+(?:pesquise|pesquisar|procure|procurar)\s+(?:sobre\s+|por\s+)?(.+)$', re.IGNORECASE), iniciar_app_e_pesquisar_comando),
-    (re.compile(r'\/?(?:jarvis\s+)?(?:pesquise|pesquisar|procure|procurar)\s+(?:sobre\s+|por\s+)?(.+?)\s+(?:no|na|pelo|pela)\s+(?:navegador\s+)?(brave|chrome|google chrome|edge|microsoft edge|firefox|opera)\b$', re.IGNORECASE), pesquisar_navegador_comando),
-    (re.compile(r'\/?(?:jarvis\s+)?(?:pesquise|pesquisar|procurar|procure|busque|buscar)\s+(?:sobre\s+|por\s+)?(.+?)(?:\s+no\s+google)?$', re.IGNORECASE), pesquisar_navegador_comando),
-    (re.compile(r'\/?(?:jarvis\s+)?(?:pode\s+)?tocar\s+(?:a\s+música\s+)?(.+)', re.IGNORECASE), tocar_musica_pywhatkit),
-    (re.compile(r'\/?(?:jarvis\s+)?(?:pesquisar\s+|procure\s+por\s+|o\s+que\s+é\s+)(.+?)(?:\s+no\s+google)?$', re.IGNORECASE), pesquisar_google_pywhatkit),
-    (re.compile(r'\/?(?:jarvis\s+)?(?:abr[ei]\s+o\s+site\s+|visite\s+o\s+site\s+|vá\s+para\s+o\s+site\s+)(.+)', re.IGNORECASE), abrir_site),
-    (re.compile(r'\/?(?:jarvis\s+)?(?:abr[ei]|olh[ae]|dar\s+uma\s+olhada\s+n?o)\s+(?:o\s+site\s+|o\s+)?(instagram|facebook|google|youtube|netflix|github|gmail|whatsapp)\b', re.IGNORECASE), abrir_site),
+    (re.compile(r'\/?(?:ryo\s+)?(?:abra|abrir|inicie|iniciar)\s+(?:uma\s+)?(?:guia|aba|janela)\s+(?:anonima|an[oô]nima|incognita|inc[oó]gnita)(?:\s+(?:no|na|pelo|pela)\s+(?:navegador\s+)?([a-zA-Z0-9\.\-_ ]+?))?\s+e\s+(?:pesquise|pesquisar|procure|procurar)\s+(?:sobre\s+|por\s+)?(.+)$', re.IGNORECASE), pesquisar_anonimo_abrir_comando),
+    (re.compile(r'\/?(?:ryo\s+)?(?:pesquise|pesquisar|procure|procurar)\s+(?:sobre\s+|por\s+)?(.+?)\s+(?:em|na|numa|em uma)\s+(?:guia|aba|janela)\s+(?:anonima|an[oô]nima|incognita|inc[oó]gnita)(?:\s+(?:no|na|pelo|pela)\s+(?:navegador\s+)?([a-zA-Z0-9\.\-_ ]+))?$', re.IGNORECASE), pesquisar_anonimo_final_comando),
+    (re.compile(r'\/?(?:ryo\s+)?(?:inicie|iniciar|abra|abrir)\s+(?:o\s+)?([a-zA-Z0-9\.\-_ ]+?)\s+e\s+(?:pesquise|pesquisar|procure|procurar)\s+(?:sobre\s+|por\s+)?(.+)$', re.IGNORECASE), iniciar_app_e_pesquisar_comando),
+    (re.compile(r'\/?(?:ryo\s+)?(?:pesquise|pesquisar|procure|procurar)\s+(?:sobre\s+|por\s+)?(.+?)\s+(?:no|na|pelo|pela)\s+(?:navegador\s+)?(brave|chrome|google chrome|edge|microsoft edge|firefox|opera)\b$', re.IGNORECASE), pesquisar_navegador_comando),
+    (re.compile(r'\/?(?:ryo\s+)?(?:pesquise|pesquisar|procurar|procure|busque|buscar)\s+(?:sobre\s+|por\s+)?(.+?)(?:\s+no\s+google)?$', re.IGNORECASE), pesquisar_navegador_comando),
+    (re.compile(r'\/?(?:ryo\s+)?(?:pode\s+)?tocar\s+(?:a\s+música\s+)?(.+)', re.IGNORECASE), tocar_musica_pywhatkit),
+    (re.compile(r'\/?(?:ryo\s+)?(?:pesquisar\s+|procure\s+por\s+|o\s+que\s+é\s+)(.+?)(?:\s+no\s+google)?$', re.IGNORECASE), pesquisar_google_pywhatkit),
+    (re.compile(r'\/?(?:ryo\s+)?(?:abr[ei]\s+o\s+site\s+|visite\s+o\s+site\s+|vá\s+para\s+o\s+site\s+)(.+)', re.IGNORECASE), abrir_site),
+    (re.compile(r'\/?(?:ryo\s+)?(?:abr[ei]|olh[ae]|dar\s+uma\s+olhada\s+n?o)\s+(?:o\s+site\s+|o\s+)?(instagram|facebook|google|youtube|netflix|github|gmail|whatsapp)\b', re.IGNORECASE), abrir_site),
 
     # Análises 
-    (re.compile(r'\/?(?:jarvis\s+)?(?:por\s+favor\s+)?analise\s+(?:o\s+)?arquivo\s+(.+)', re.IGNORECASE), analisar_arquivo_comando),
-    (re.compile(r'\/?(?:jarvis\s+)?(?:analise|revise|review)\s+(?:o\s+|esse|este|meu)?\s*codigo\s+(.+)', re.IGNORECASE), executar_agente_comando),
-    (re.compile(r'\/?(?:jarvis\s+)?(?:analise|resuma|veja)\s+(?:o\s+)?site\s+(.+)', re.IGNORECASE), analisar_site_comando),
-    (re.compile(r'\/?(?:jarvis\s+)?(?:pode\s+)?(?:analisar?|veja|olh?e|dê\s+uma\s+olhada\s+n?a)\s+(?:essa\s+|n?a\s+)?imagem\s+(.+)', re.IGNORECASE), analisar_imagem_regex),
+    (re.compile(r'\/?(?:ryo\s+)?(?:por\s+favor\s+)?analise\s+(?:o\s+)?arquivo\s+(.+)', re.IGNORECASE), analisar_arquivo_comando),
+    (re.compile(r'\/?(?:ryo\s+)?(?:analise|revise|review)\s+(?:o\s+|esse|este|meu)?\s*codigo\s+(.+)', re.IGNORECASE), executar_agente_comando),
+    (re.compile(r'\/?(?:ryo\s+)?(?:analise|resuma|veja)\s+(?:o\s+)?site\s+(.+)', re.IGNORECASE), analisar_site_comando),
+    (re.compile(r'\/?(?:ryo\s+)?(?:pode\s+)?(?:analisar?|veja|olh?e|dê\s+uma\s+olhada\s+n?a)\s+(?:essa\s+|n?a\s+)?imagem\s+(.+)', re.IGNORECASE), analisar_imagem_regex),
 
     # Instalação/Desinstalação
-    (re.compile(r"\/?(?:jarvis\s+)?instalar\s+([a-zA-Z0-9\-\.]+)", re.IGNORECASE), instalar_programa_comando),
+    (re.compile(r"\/?(?:ryo\s+)?instalar\s+([a-zA-Z0-9\-\.]+)", re.IGNORECASE), instalar_programa_comando),
     
     # Download
-    (re.compile(r"\/?(?:jarvis\s+)?baixar\s+(?:o\s+)?video\s+(https?://[^\s]+)", re.IGNORECASE), lambda m, u: baixar_video_youtube(m.group(1), u)),
-    (re.compile(r"\/?(?:jarvis\s+)?baixar\s+(?:o\s+)?audio\s+(https?://[^\s]+)", re.IGNORECASE), lambda m, u: baixar_audio_youtube(m.group(1), u)),
+    (re.compile(r"\/?(?:ryo\s+)?baixar\s+(?:o\s+)?video\s+(https?://[^\s]+)", re.IGNORECASE), lambda m, u: baixar_video_youtube(m.group(1), u)),
+    (re.compile(r"\/?(?:ryo\s+)?baixar\s+(?:o\s+)?audio\s+(https?://[^\s]+)", re.IGNORECASE), lambda m, u: baixar_audio_youtube(m.group(1), u)),
     
     # Pastas e Arquivos
-    (re.compile(r'\/?(?:jarvis\s+)?abr[ei]\s+(?:a\s+)?pasta\s+(.+)', re.IGNORECASE), abrir_pasta),
-    (re.compile(r'\/?(?:jarvis\s+)?abr[ei]\s+(?:o\s+)?(?:programa|app|aplicativo)?\s?(.+)', re.IGNORECASE), abrir_aplicativo_winapps),
+    (re.compile(r'\/?(?:ryo\s+)?abr[ei]\s+(?:a\s+)?pasta\s+(.+)', re.IGNORECASE), abrir_pasta),
+    (re.compile(r'\/?(?:ryo\s+)?abr[ei]\s+(?:o\s+)?(?:programa|app|aplicativo)?\s?(.+)', re.IGNORECASE), abrir_aplicativo_winapps),
     
     # Agenda (Natural)
-    (re.compile(r'\/?(?:jarvis\s+)?(?:me\s+mostre\s+|ver|ler)\s+(?:a\s+)?agenda\b', re.IGNORECASE), lambda m, u: listar_agenda(u)),
-    (re.compile(r'\/?(?:jarvis\s+)?(?:o\s+que\s+tenho\s+para\s+)?hoje\b', re.IGNORECASE), lambda m, u: agenda_hoje(u)),
-    (re.compile(r'\/?(?:jarvis\s+)?adicionar\s+(?:uma\s+)?tarefa\b', re.IGNORECASE), lambda m, u: adicionar_tarefa_interativa(m, u)),
-    (re.compile(r'\/?(?:jarvis\s+)?(?:marcar|definir)\s+(?:como\s+)?conclu[íi]da\s+(.+)', re.IGNORECASE), marcar_como_concluida_comando),
+    (re.compile(r'\/?(?:ryo\s+)?(?:me\s+mostre\s+|ver|ler)\s+(?:a\s+)?agenda\b', re.IGNORECASE), lambda m, u: listar_agenda(u)),
+    (re.compile(r'\/?(?:ryo\s+)?(?:o\s+que\s+tenho\s+para\s+)?hoje\b', re.IGNORECASE), lambda m, u: agenda_hoje(u)),
+    (re.compile(r'\/?(?:ryo\s+)?adicionar\s+(?:uma\s+)?tarefa\b', re.IGNORECASE), lambda m, u: adicionar_tarefa_interativa(m, u)),
+    (re.compile(r'\/?(?:ryo\s+)?(?:marcar|definir)\s+(?:como\s+)?conclu[íi]da\s+(.+)', re.IGNORECASE), marcar_como_concluida_comando),
     
     # Sistema
-    (re.compile(r'\/?(?:jarvis\s+)?(?:inicie|iniciar|comece|come[çc]ar)\s+(?:uma\s+)?(?:gravacao|gravação|captura|recording)\b', re.IGNORECASE), iniciar_gravacao_sistema),
-    (re.compile(r'\/?(?:jarvis\s+)?(?:pare|parar|finalize|finalizar|encerre|encerrar)\s+(?:a\s+)?(?:gravacao|gravação|captura|recording)\b', re.IGNORECASE), parar_gravacao_sistema),
-    (re.compile(r'\/?(?:jarvis\s+)?(?:limpar\s+)?lixo\b', re.IGNORECASE), limpar_lixo),
-    (re.compile(r'\/?(?:jarvis\s+)?(?:que\s+)?horas?\s+(?:são|é)\b', re.IGNORECASE), falar_hora),
-    (re.compile(r'\/?(?:jarvis\s+)?(?:qual\s+o\s+meu\s+)?ip\b', re.IGNORECASE), obter_ip),
-    (re.compile(r'\/?(?:jarvis\s+)?(?:qual\s+a\s+)?data\b', re.IGNORECASE), falar_data),
+    (re.compile(r'\/?(?:ryo\s+)?(?:inicie|iniciar|comece|come[çc]ar)\s+(?:uma\s+)?(?:gravacao|gravação|captura|recording)\b', re.IGNORECASE), iniciar_gravacao_sistema),
+    (re.compile(r'\/?(?:ryo\s+)?(?:pare|parar|finalize|finalizar|encerre|encerrar)\s+(?:a\s+)?(?:gravacao|gravação|captura|recording)\b', re.IGNORECASE), parar_gravacao_sistema),
+    (re.compile(r'\/?(?:ryo\s+)?(?:limpar\s+)?lixo\b', re.IGNORECASE), limpar_lixo),
+    (re.compile(r'\/?(?:ryo\s+)?(?:que\s+)?horas?\s+(?:são|é)\b', re.IGNORECASE), falar_hora),
+    (re.compile(r'\/?(?:ryo\s+)?(?:qual\s+o\s+meu\s+)?ip\b', re.IGNORECASE), obter_ip),
+    (re.compile(r'\/?(?:ryo\s+)?(?:qual\s+a\s+)?data\b', re.IGNORECASE), falar_data),
 ]
 
 from intent_manager import intent_manager
