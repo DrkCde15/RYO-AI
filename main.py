@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 import os
 from getpass import getpass
 from rich.prompt import Prompt
