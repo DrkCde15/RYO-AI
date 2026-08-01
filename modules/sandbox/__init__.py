@@ -8,14 +8,16 @@ from typing import Optional
 
 SANDBOX_TIMEOUT = 30
 
+# {codigo} e substituido pelo codigo do usuario; {arquivo} pelo caminho do
+# arquivo fonte montado em /code.
 LINGUAGENS = {
-    ".py":  {"image": "python:3.12-slim",      "cmd": ["python", "-c", "{}"]},
-    ".js":  {"image": "node:20-slim",          "cmd": ["node", "-e", "{}"]},
-    ".ts":  {"image": "node:20-slim",          "cmd": ["npx", "tsx", "-e", "{}"]},
-    ".go":  {"image": "golang:1.22-alpine",    "cmd": ["go", "run", "/code/main.go"]},
-    ".rs":  {"image": "rust:1.78-slim",        "cmd": ["sh", "-c", "rustc /code/main.rs -o /code/main && /code/main"]},
-    ".rb":  {"image": "ruby:3.3-slim",         "cmd": ["ruby", "/code/main.rb"]},
-    ".php": {"image": "php:8.3-cli",           "cmd": ["php", "/code/main.php"]},
+    ".py":  {"image": "python:3.12-slim",      "cmd": ["python", "-c", "{codigo}"]},
+    ".js":  {"image": "node:20-slim",          "cmd": ["node", "-e", "{codigo}"]},
+    ".ts":  {"image": "node:20-slim",          "cmd": ["npx", "tsx", "-e", "{codigo}"]},
+    ".go":  {"image": "golang:1.22-alpine",    "cmd": ["go", "run", "{arquivo}"]},
+    ".rs":  {"image": "rust:1.78-slim",        "cmd": ["sh", "-c", "rustc {arquivo} -o /code/main && /code/main"]},
+    ".rb":  {"image": "ruby:3.3-slim",         "cmd": ["ruby", "{arquivo}"]},
+    ".php": {"image": "php:8.3-cli",           "cmd": ["php", "{arquivo}"]},
 }
 
 
@@ -35,13 +37,15 @@ def _executar_docker(linguagem: str, codigo: str) -> tuple[str, float]:
     if not info:
         raise ValueError(f"Linguagem nao suportada: {linguagem}")
 
-    ext_map = {".py": ".py", ".js": ".js", ".ts": ".ts", ".go": ".go",
-               ".rs": ".rs", ".rb": ".rb", ".php": ".php"}
-    ext = ext_map.get(linguagem, ".txt")
-
     with tempfile.TemporaryDirectory() as tmpdir:
-        src = Path(tmpdir) / f"main{ext}"
+        src = Path(tmpdir) / f"main{linguagem}"
         src.write_text(codigo, encoding="utf-8")
+
+        cmd = [
+            parte.replace("{arquivo}", f"/code/main{linguagem}")
+                 .replace("{codigo}", codigo)
+            for parte in info["cmd"]
+        ]
 
         inicio = time.time()
         result = subprocess.run(
@@ -49,11 +53,8 @@ def _executar_docker(linguagem: str, codigo: str) -> tuple[str, float]:
                 "docker", "run", "--rm",
                 "-v", f"{tmpdir}:/code",
                 info["image"],
-            ] + [c.replace("{}", "") for c in info["cmd"]] if "{}" not in str(info["cmd"]) else (
-                ["docker", "run", "--rm",
-                 "-v", f"{tmpdir}:/code",
-                 info["image"]] + [c.replace("/code/main.go", f"/code/main{ext}") if "main.go" in c else c for c in info["cmd"]]
-            ),
+                *cmd,
+            ],
             capture_output=True, text=True, timeout=SANDBOX_TIMEOUT,
         )
         duracao = time.time() - inicio
@@ -109,6 +110,21 @@ def executar_codigo(linguagem: str, codigo: str, usar_docker: bool = True) -> di
         return {"success": False, "output": f"Linguagem nao suportada: {linguagem}", "duration": 0}
 
     usar_docker = usar_docker and docker_disponivel()
+
+    if not usar_docker:
+        permitido = os.getenv("SANDBOX_ALLOW_LOCAL", "").strip().lower() in {
+            "1", "true", "yes", "sim", "on",
+        }
+        if not permitido:
+            return {
+                "success": False,
+                "output": (
+                    "Docker indisponivel e execucao local desabilitada. "
+                    "Defina SANDBOX_ALLOW_LOCAL=true no .env para permitir "
+                    "execucao local (arriscado: roda na maquina host)."
+                ),
+                "duration": 0,
+            }
 
     try:
         if usar_docker:
