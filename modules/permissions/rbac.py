@@ -121,6 +121,25 @@ def get_user_roles(username: str) -> list[dict]:
     ) or []
 
 
+def user_has_role(username: str, role_name: str) -> bool:
+    """Verifica se o usuario possui um papel especifico."""
+    garantir_banco()
+    return _executar(
+        """
+        SELECT 1 FROM user_roles ur
+        JOIN roles r ON r.id = ur.role_id
+        WHERE ur.username = ? AND r.name = ?
+        LIMIT 1
+        """,
+        (username, role_name),
+        fetchone=True,
+    ) is not None
+
+
+def is_admin(username: str) -> bool:
+    return user_has_role(username, "admin")
+
+
 def get_user_permissions(username: str) -> list[dict]:
     garantir_banco()
     return _executar(

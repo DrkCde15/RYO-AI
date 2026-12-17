@@ -7,6 +7,19 @@ from pathlib import Path
 from typing import Optional
 
 SANDBOX_TIMEOUT = 30
+SANDBOX_MEMORY = "512m"
+SANDBOX_CPUS = "1"
+
+# Isolamento minimo para codigo nao confiavel. `--read-only` nao e usado
+# porque compiladores (go/rust) precisam escrever em /code.
+DOCKER_ISOLATION_ARGS = [
+    "--network", "none",
+    "--memory", SANDBOX_MEMORY,
+    "--cpus", SANDBOX_CPUS,
+    "--pids-limit", "128",
+    "--security-opt", "no-new-privileges",
+    "--cap-drop", "ALL",
+]
 
 # {codigo} e substituido pelo codigo do usuario; {arquivo} pelo caminho do
 # arquivo fonte montado em /code.
@@ -51,6 +64,7 @@ def _executar_docker(linguagem: str, codigo: str) -> tuple[str, float]:
         result = subprocess.run(
             [
                 "docker", "run", "--rm",
+                *DOCKER_ISOLATION_ARGS,
                 "-v", f"{tmpdir}:/code",
                 info["image"],
                 *cmd,

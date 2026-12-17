@@ -32,15 +32,14 @@ def _migrate_code_analysis(conn):
 
 
 def run_migrations():
-    conn = get_connection()
-    try:
-        _migrate_documents_department(conn)
-        _seed_roles(conn)
-        _seed_permissions(conn)
-        _assign_default_admin(conn)
-        conn.commit()
-    finally:
-        release_connection(conn)
+    """Compatibilidade: delega ao seeder canonico do core.
+
+    O seeder unico evita divergencias entre `core/` e `database/sqlite/`
+    e, principalmente, cria os vinculos `role_permissions` que faltavam.
+    """
+    from core.database.seed import ensure_seed
+
+    ensure_seed()
 
 
 def _seed_roles(conn):

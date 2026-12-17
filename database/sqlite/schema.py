@@ -132,20 +132,13 @@ def get_all_index_statements():
 
 
 def criar_tabelas():
-    from database.sqlite.connection import get_connection
+    from core.database.schema import criar_tabelas as criar_tabelas_core
 
     global _database_initialized_new
     if _database_initialized_new:
         return
-
-    conn = get_connection()
-    try:
-        for statement in get_all_table_statements() + get_all_index_statements():
-            conn.execute(statement)
-        conn.commit()
-        _database_initialized_new = True
-    finally:
-        conn.close()
+    criar_tabelas_core()
+    _database_initialized_new = True
 
 
 def garantir_banco():

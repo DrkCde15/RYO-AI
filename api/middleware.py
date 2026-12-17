@@ -22,6 +22,12 @@ async def get_current_user(
         return None
 
     token = credentials.credentials
+    from api.desktop_auth import desktop_username_for_token
+
+    desktop_user = desktop_username_for_token(token)
+    if desktop_user:
+        return desktop_user
+
     username = verificar_token(token)
     if not username:
         raise HTTPException(status_code=401, detail="Token inválido ou expirado")
@@ -67,6 +73,11 @@ def optional_auth(
         return None
     try:
         token = credentials.credentials
+        from api.desktop_auth import desktop_username_for_token
+
+        desktop_user = desktop_username_for_token(token)
+        if desktop_user:
+            return desktop_user
         username = verificar_token(token)
         if username:
             return get_usuario_ativo(token) or username

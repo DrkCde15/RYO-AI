@@ -18,6 +18,15 @@ AREA_POR_ROLE = {
 }
 
 
+def pode_acessar_documento(username: str, documento: dict | None) -> bool:
+    """Admins acessam qualquer documento; os demais, apenas os seus."""
+    if not documento:
+        return False
+    from modules.permissions.rbac import is_admin
+
+    return is_admin(username) or documento.get("username") == username
+
+
 def _departamento_do_usuario(username: str) -> str:
     from modules.permissions.rbac import get_user_roles
 

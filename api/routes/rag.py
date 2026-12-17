@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Depends
 from pydantic import BaseModel
 
 from api.middleware import get_current_user, require_permission
-from modules.rag.processor import DocumentProcessor
+from modules.rag.processor import DocumentProcessor, pode_acessar_documento
 from modules.rag.search import SemanticSearch
 from modules.audit.logger import audit_log
 
@@ -105,7 +105,11 @@ async def search_with_context(
 async def list_documents(
     username: str = Depends(get_current_user),
 ):
+    from modules.permissions.rbac import is_admin
     from modules.rag.search import _departamento_do_usuario
+
+    if is_admin(username):
+        return processor.list_documents()
     department = _departamento_do_usuario(username)
     return processor.list_documents(username=username, department=department)
 
@@ -118,6 +122,8 @@ async def get_document(
     doc = processor.get_document(doc_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Documento não encontrado")
+    if not pode_acessar_documento(username, doc):
+        raise HTTPException(status_code=403, detail="Acesso negado a este documento")
     return doc
 
 
@@ -126,6 +132,9 @@ async def delete_document(
     doc_id: str,
     username: str = Depends(require_permission("documents", "delete")),
 ):
+    doc = processor.get_document(doc_id)
+    if not pode_acessar_documento(username, doc):
+        raise HTTPException(status_code=404, detail="Documento não encontrado")
     processor.delete_document(doc_id)
     audit_log(username, "document_delete", resource="rag", resource_id=doc_id, status="success")
     return {"message": "Documento deletado"}

@@ -13,34 +13,69 @@ from dotenv import load_dotenv
 from jose import JWTError, jwt  # type: ignore
 
 
-load_dotenv(override=True)
+load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_DATABASE_PATH = BASE_DIR / "ryo.sqlite3"
 
-SECRET_KEY = os.getenv("SECRET_KEY")
+def _carregar_secret_key() -> str:
+    """Fonte unica: core.config (que le .env uma vez)."""
+    try:
+        from core.config import load_settings
+
+        chave = load_settings().secret_key
+        if chave:
+            return chave
+    except Exception:
+        pass
+    return os.getenv("SECRET_KEY") or ""
+
+
+SECRET_KEY = _carregar_secret_key()
 ALGORITHM = "HS256"
 LEGACY_SHA256_HEX_LENGTH = 64
 BCRYPT_PREFIXES = ("$2a$", "$2b$", "$2y$")
 SMTP_SECRET_PREFIX = "fernet:"
 
-_database_initialized = False
+# Caminho do ultimo banco cujo schema foi garantido. Evita DDL repetido a
+# cada get_connection() sem impedir trocas de caminho (ex.: SQLITE_DB_PATH
+# diferente entre testes no mesmo processo).
+_database_initialized_for = None
 
 
 def obter_dias_expiracao_token():
+    """Expiracao configurada no core; fallback legado com valor seguro (7 dias)."""
     try:
-        return int(os.getenv("ACCESS_TOKEN_EXPIRE_DAYS", "365"))
+        from core.config import load_settings
+
+        dias = int(load_settings().access_token_expire_days)
+        if dias > 0:
+            return dias
+    except Exception:
+        pass
+    try:
+        return int(os.getenv("ACCESS_TOKEN_EXPIRE_DAYS", "7"))
     except (TypeError, ValueError):
-        return 365
+        return 7
 
 
 ACCESS_TOKEN_EXPIRE_DAYS = obter_dias_expiracao_token()
 
 
 def obter_caminho_banco_sqlite():
+    # core.database.connection e a fonte unica de caminho (inclui :memory:).
+    try:
+        from core.database.connection import get_database_path
+
+        return get_database_path()
+    except Exception:
+        pass
+
     configured_path = os.getenv("SQLITE_DB_PATH") or os.getenv("RYO_DB_PATH")
     if not configured_path:
         return DEFAULT_DATABASE_PATH
+    if configured_path == ":memory:":
+        return ":memory:"
 
     database_path = Path(configured_path).expanduser()
     if database_path.is_absolute():
@@ -58,14 +93,34 @@ def criar_tabelas():
     core_criar_tabelas()
 
 
+def garantir_banco_sqlite():
+    """Garante o schema unificado do core antes de usar a camada legada.
+
+    Esta funcao existia apenas como uma chamada sem definicao em
+    get_connection(), o que derrubava todas as operacoes de banco do
+    modulo `memory` com NameError. Ela agora delega ao schema centralizado.
+    """
+    global _database_initialized_for
+
+    caminho = str(obter_caminho_banco_sqlite())
+    if _database_initialized_for == caminho:
+        return
+
+    from core.database.seed import ensure_seed
+
+    ensure_seed()
+    _database_initialized_for = caminho
+
+
 def get_connection():
     garantir_banco_sqlite()
     return conectar_sqlite()
 
 
 def release_connection(conn):
-    if conn:
-        conn.close()
+    from core.database.connection import release_connection as _release
+
+    _release(conn)
 
 
 def normalizar_placeholders(query: str):
@@ -145,6 +200,14 @@ def criar_usuario(username: str, senha: str):
         (username, hash_senha(senha)),
         commit=True,
     )
+    # O primeiro usuario cadastrado vira admin. Antes isso so acontecia
+    # no startup, depois de um restart — deixando a instalacao sem admin.
+    try:
+        from core.database.seed import assign_role_for_new_user
+
+        assign_role_for_new_user(username)
+    except Exception as e:
+        print(f"Aviso: nao foi possivel atribuir papel admin inicial: {e}")
     registrar_log(username, "Usuario criado")
 
 

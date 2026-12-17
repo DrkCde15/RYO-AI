@@ -5,31 +5,103 @@ Exposes RYO capabilities as MCP tools.
 Run with: python3 -m mcp.server mcps.server
 """
 
-from mcp.server.fastmcp import FastMCP
+import functools
+import inspect
+import os
 from typing import Optional
 
+# MCP SDK v1: FastMCP. MCP SDK v2: MCPServer (mesmo uso para @tool()/run()).
+try:
+    from mcp.server.fastmcp import FastMCP
+except ImportError:
+    from mcp.server.mcpserver import MCPServer as FastMCP
+
 mcp = FastMCP("RYO")
+
+
+def _mcp_token() -> str | None:
+    return os.getenv("RYO_MCP_TOKEN") or os.getenv("API_TOKEN") or None
+
+
+def resolve_mcp_user(requested: str | None = None) -> str:
+    """Resolve o usuario real da chamada MCP.
+
+    O parametro `username` enviado pelo cliente nunca é confiavel: ele é
+    ignorado quando ha token configurado. Sem token, o modo anonimo so é
+    permitido explicitamente via MCP_ALLOW_ANONYMOUS (desenvolvimento local).
+    """
+    token = _mcp_token()
+    if token:
+        from memory import get_usuario_ativo, verificar_token
+
+        username = verificar_token(token)
+        if not username:
+            raise PermissionError("Token MCP inválido ou expirado")
+        return get_usuario_ativo(token) or username
+
+    if os.getenv("MCP_ALLOW_ANONYMOUS", "").strip().lower() in {
+        "1", "true", "yes", "sim", "on",
+    }:
+        return requested or "MCP"
+
+    raise PermissionError(
+        "Servidor MCP exige RYO_MCP_TOKEN (JWT do usuario). "
+        "Para desenvolvimento local, defina MCP_ALLOW_ANONYMOUS=true."
+    )
+
+
+def _require(username: str, resource: str, action: str) -> None:
+    from modules.permissions.rbac import user_has_permission
+
+    if not user_has_permission(username, resource, action):
+        raise PermissionError(
+            f"Permissão negada: {action} em {resource} para '{username}'"
+        )
+
+
+def authenticated_tool():
+    """Decorator que injeta o usuario autenticado em toda ferramenta MCP."""
+
+    def decorator(func):
+        assinatura = inspect.signature(func)
+
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            if "username" not in assinatura.parameters:
+                # Ferramentas sem usuario ainda exigem autenticacao na chamada.
+                resolve_mcp_user()
+                return func(*args, **kwargs)
+
+            ligado = assinatura.bind_partial(*args, **kwargs)
+            ligado.arguments["username"] = resolve_mcp_user(
+                ligado.arguments.get("username")
+            )
+            return func(*ligado.args, **ligado.kwargs)
+
+        return mcp.tool()(wrapper)
+
+    return decorator
 
 
 # ═══════════════════════════════════════════════════════════════
 #  AGENDA
 # ═══════════════════════════════════════════════════════════════
 
-@mcp.tool()
+@authenticated_tool()
 def list_agenda(username: str = "MCP") -> str:
     """Lista todas as tarefas da agenda do usuario."""
     from commands.agenda import listar_agenda
     return listar_agenda(username)
 
 
-@mcp.tool()
+@authenticated_tool()
 def agenda_hoje(username: str = "MCP") -> str:
     """Mostra as tarefas da agenda agendadas para hoje."""
     from commands.agenda import agenda_hoje
     return agenda_hoje(username)
 
 
-@mcp.tool()
+@authenticated_tool()
 def adicionar_tarefa(tarefa: str, data: str, hora: Optional[str] = None, username: str = "MCP") -> str:
     """Adiciona uma nova tarefa na agenda.
 
@@ -43,7 +115,7 @@ def adicionar_tarefa(tarefa: str, data: str, hora: Optional[str] = None, usernam
     return adicionar_tarefa(tarefa, data, hora, username)
 
 
-@mcp.tool()
+@authenticated_tool()
 def marcar_tarefa_concluida(termo: str, username: str = "MCP") -> str:
     """Marca uma tarefa como concluida pelo numero ou nome.
 
@@ -57,7 +129,7 @@ def marcar_tarefa_concluida(termo: str, username: str = "MCP") -> str:
     return f"Tarefa '{termo}' nao encontrada."
 
 
-@mcp.tool()
+@authenticated_tool()
 def remover_tarefa(termo: str, username: str = "MCP") -> str:
     """Remove uma tarefa da agenda pelo numero ou nome.
 
@@ -71,7 +143,7 @@ def remover_tarefa(termo: str, username: str = "MCP") -> str:
     return f"Falha ao remover tarefa '{termo}'."
 
 
-@mcp.tool()
+@authenticated_tool()
 def limpar_agenda(username: str = "MCP") -> str:
     """Remove todas as tarefas da agenda do usuario."""
     from commands.agenda import limpar_agenda_completa
@@ -82,35 +154,35 @@ def limpar_agenda(username: str = "MCP") -> str:
 #  SISTEMA
 # ═══════════════════════════════════════════════════════════════
 
-@mcp.tool()
+@authenticated_tool()
 def check_time() -> str:
     """Retorna a hora atual."""
     from datetime import datetime
     return f"Agora sao {datetime.now().strftime('%H:%M')}"
 
 
-@mcp.tool()
+@authenticated_tool()
 def check_date() -> str:
     """Retorna a data atual."""
     from datetime import datetime
     return f"Hoje e dia {datetime.now().strftime('%d/%m/%Y')}"
 
 
-@mcp.tool()
+@authenticated_tool()
 def limpar_lixo_sistema() -> str:
     """Limpa arquivos temporarios do sistema (TEMP do usuario e do Windows)."""
     from commands.system_utils import limpar_lixo
     return limpar_lixo(None, "MCP")
 
 
-@mcp.tool()
+@authenticated_tool()
 def iniciar_gravacao_tela() -> str:
     """Inicia a gravacao da tela do computador."""
     from commands.system_utils import iniciar_gravacao_sistema
     return iniciar_gravacao_sistema()
 
 
-@mcp.tool()
+@authenticated_tool()
 def parar_gravacao_tela() -> str:
     """Para a gravacao da tela e salva o arquivo GIF."""
     from commands.system_utils import parar_gravacao_sistema
@@ -121,7 +193,7 @@ def parar_gravacao_tela() -> str:
 #  ARQUIVOS
 # ═══════════════════════════════════════════════════════════════
 
-@mcp.tool()
+@authenticated_tool()
 def listar_arquivos(extension: Optional[str] = None, folder: str = "Documentos") -> str:
     """Lista arquivos em uma pasta do usuario.
 
@@ -140,13 +212,14 @@ def listar_arquivos(extension: Optional[str] = None, folder: str = "Documentos")
     return _listar(Match(), "MCP")
 
 
-@mcp.tool()
-def ler_arquivo(filename: str) -> str:
+@authenticated_tool()
+def ler_arquivo(filename: str, username: Optional[str] = None) -> str:
     """Le o conteudo de um arquivo da pasta Documentos.
 
     Args:
         filename: Nome do arquivo (ex: notas.txt, relatorio.pdf).
     """
+    _require(username, "files", "read")
     from commands.files import buscar_arquivo_por_nome, ler_pdf, ler_docx, ler_txt, ler_csv, ler_json, ler_excel, ler_pptx, ler_codigo
     from pathlib import Path
 
@@ -172,7 +245,7 @@ def ler_arquivo(filename: str) -> str:
     return f"Formato '{suf}' nao suportado para leitura direta."
 
 
-@mcp.tool()
+@authenticated_tool()
 def abrir_pasta(nome_pasta: str) -> str:
     """Abre uma pasta do usuario no Explorer.
 
@@ -187,7 +260,7 @@ def abrir_pasta(nome_pasta: str) -> str:
 #  WEB / MIDIA
 # ═══════════════════════════════════════════════════════════════
 
-@mcp.tool()
+@authenticated_tool()
 def abrir_site(site: str) -> str:
     """Abre um site no navegador padrao.
 
@@ -198,7 +271,7 @@ def abrir_site(site: str) -> str:
     return _abrir(site, "MCP")
 
 
-@mcp.tool()
+@authenticated_tool()
 def tocar_musica(query: str) -> str:
     """Toca uma musica ou video no YouTube.
 
@@ -209,7 +282,7 @@ def tocar_musica(query: str) -> str:
     return tocar_musica_pywhatkit(query, "MCP")
 
 
-@mcp.tool()
+@authenticated_tool()
 def pesquisar_google(query: str) -> str:
     """Pesquisa um termo no Google via navegador padrao.
 
@@ -220,7 +293,7 @@ def pesquisar_google(query: str) -> str:
     return pesquisar_no_navegador(query, username="MCP")
 
 
-@mcp.tool()
+@authenticated_tool()
 def baixar_video_youtube(url: str) -> str:
     """Baixa um video do YouTube.
 
@@ -231,7 +304,7 @@ def baixar_video_youtube(url: str) -> str:
     return baixar_video_youtube(url, "MCP")
 
 
-@mcp.tool()
+@authenticated_tool()
 def baixar_audio_youtube(url: str) -> str:
     """Baixa apenas o audio de um video do YouTube em MP3.
 
@@ -242,7 +315,7 @@ def baixar_audio_youtube(url: str) -> str:
     return baixar_audio_youtube(url, "MCP")
 
 
-@mcp.tool()
+@authenticated_tool()
 def analisar_site(url: str, username: str = "MCP") -> str:
     """Extrai e resume o conteudo de um site usando IA.
 
@@ -258,14 +331,14 @@ def analisar_site(url: str, username: str = "MCP") -> str:
 #  SOFTWARE
 # ═══════════════════════════════════════════════════════════════
 
-@mcp.tool()
+@authenticated_tool()
 def listar_aplicativos() -> str:
     """Lista os aplicativos instalados no Windows."""
     from commands.software import listar_aplicativos_winapps
     return listar_aplicativos_winapps(None, "MCP")
 
 
-@mcp.tool()
+@authenticated_tool()
 def abrir_aplicativo(nome: str) -> str:
     """Abre um aplicativo instalado no Windows.
 
@@ -276,7 +349,7 @@ def abrir_aplicativo(nome: str) -> str:
     return abrir_aplicativo_winapps(nome, "MCP")
 
 
-@mcp.tool()
+@authenticated_tool()
 def pesquisar_web(query: str, browser: Optional[str] = None, anonymous: bool = False) -> str:
     """Pesquisa no Google usando um navegador especifico.
 
@@ -293,7 +366,7 @@ def pesquisar_web(query: str, browser: Optional[str] = None, anonymous: bool = F
 #  COMUNICACAO
 # ═══════════════════════════════════════════════════════════════
 
-@mcp.tool()
+@authenticated_tool()
 def enviar_email(destinatario: str, assunto: str, corpo: str, username: str = "MCP") -> str:
     """Envia um e-mail via SMTP Gmail.
 
@@ -303,6 +376,7 @@ def enviar_email(destinatario: str, assunto: str, corpo: str, username: str = "M
         corpo: Corpo da mensagem.
         username: Nome do usuario para credenciais salvas.
     """
+    _require(username, "tools", "use")
     from commands.communication import enviar_email
 
     class Match:
@@ -310,23 +384,26 @@ def enviar_email(destinatario: str, assunto: str, corpo: str, username: str = "M
     return enviar_email(Match(), username)
 
 
-@mcp.tool()
-def enviar_whatsapp(numero: str, mensagem: str) -> str:
+@authenticated_tool()
+def enviar_whatsapp(numero: str, mensagem: str, username: Optional[str] = None) -> str:
     """Envia uma mensagem via WhatsApp Web usando Playwright.
 
     Args:
         numero: Numero com codigo do pais (ex: +5511999999999).
         mensagem: Texto da mensagem a ser enviada.
     """
+    _require(username, "tools", "use")
     from commands.communication import enviar_whatsapp
-    return enviar_whatsapp(mensagem)
+    # A funcao legada extrai `numero` e `mensagem` do texto via IA;
+    # enviamos ambos para que a extracao tenha os dados necessarios.
+    return enviar_whatsapp(f"{numero} {mensagem}", username=username)
 
 
 # ═══════════════════════════════════════════════════════════════
 #  GITHUB
 # ═══════════════════════════════════════════════════════════════
 
-@mcp.tool()
+@authenticated_tool()
 def github_list_repos(username: str = "MCP") -> str:
     """Lista os repositorios do GitHub do usuario autenticado.
 
@@ -335,6 +412,7 @@ def github_list_repos(username: str = "MCP") -> str:
     """
     from commands.software import pesquisar_no_navegador
 
+    _require(username, "integrations", "github")
     token, _ = _get_integration_token(username, "github")
     if not token:
         return "GitHub nao configurado. Configure o token via API."
@@ -345,7 +423,7 @@ def github_list_repos(username: str = "MCP") -> str:
     return "Repositorios GitHub:\n" + "\n".join(lines) if lines else "Nenhum repositorio encontrado."
 
 
-@mcp.tool()
+@authenticated_tool()
 def github_list_commits(repo: str, branch: str = "main", username: str = "MCP") -> str:
     """Lista commits recentes de um repositorio GitHub.
 
@@ -354,6 +432,7 @@ def github_list_commits(repo: str, branch: str = "main", username: str = "MCP") 
         branch: Branch (padrao: main).
         username: Nome do usuario RYO.
     """
+    _require(username, "integrations", "github")
     token, _ = _get_integration_token(username, "github")
     if not token:
         return "GitHub nao configurado."
@@ -364,7 +443,7 @@ def github_list_commits(repo: str, branch: str = "main", username: str = "MCP") 
     return f"Commits de {repo} ({branch}):\n" + "\n".join(lines) if lines else "Nenhum commit encontrado."
 
 
-@mcp.tool()
+@authenticated_tool()
 def github_list_pulls(repo: str, state: str = "open", username: str = "MCP") -> str:
     """Lista Pull Requests de um repositorio GitHub.
 
@@ -373,6 +452,7 @@ def github_list_pulls(repo: str, state: str = "open", username: str = "MCP") -> 
         state: Estado (open, closed, all).
         username: Nome do usuario RYO.
     """
+    _require(username, "integrations", "github")
     token, _ = _get_integration_token(username, "github")
     if not token:
         return "GitHub nao configurado."
@@ -383,7 +463,7 @@ def github_list_pulls(repo: str, state: str = "open", username: str = "MCP") -> 
     return f"Pull Requests de {repo} ({state}):\n" + "\n".join(lines) if lines else "Nenhum PR encontrado."
 
 
-@mcp.tool()
+@authenticated_tool()
 def github_get_diff(repo: str, pr_number: int, username: str = "MCP") -> str:
     """Mostra resumo das alteracoes de um Pull Request no GitHub.
 
@@ -392,6 +472,7 @@ def github_get_diff(repo: str, pr_number: int, username: str = "MCP") -> str:
         pr_number: Numero do Pull Request.
         username: Nome do usuario RYO.
     """
+    _require(username, "integrations", "github")
     token, _ = _get_integration_token(username, "github")
     if not token:
         return "GitHub nao configurado."
@@ -404,13 +485,14 @@ def github_get_diff(repo: str, pr_number: int, username: str = "MCP") -> str:
 #  GITLAB
 # ═══════════════════════════════════════════════════════════════
 
-@mcp.tool()
+@authenticated_tool()
 def gitlab_list_projects(username: str = "MCP") -> str:
     """Lista os projetos do GitLab do usuario autenticado.
 
     Args:
         username: Nome do usuario RYO.
     """
+    _require(username, "integrations", "gitlab")
     token, url = _get_integration_token(username, "gitlab")
     if not token:
         return "GitLab nao configurado."
@@ -421,7 +503,7 @@ def gitlab_list_projects(username: str = "MCP") -> str:
     return "Projetos GitLab:\n" + "\n".join(lines) if lines else "Nenhum projeto encontrado."
 
 
-@mcp.tool()
+@authenticated_tool()
 def gitlab_list_commits(project_id: int, branch: str = "main", username: str = "MCP") -> str:
     """Lista commits recentes de um projeto GitLab.
 
@@ -430,6 +512,7 @@ def gitlab_list_commits(project_id: int, branch: str = "main", username: str = "
         branch: Branch (padrao: main).
         username: Nome do usuario RYO.
     """
+    _require(username, "integrations", "gitlab")
     token, url = _get_integration_token(username, "gitlab")
     if not token:
         return "GitLab nao configurado."
@@ -440,7 +523,7 @@ def gitlab_list_commits(project_id: int, branch: str = "main", username: str = "
     return f"Commits do projeto {project_id} ({branch}):\n" + "\n".join(lines) if lines else "Nenhum commit encontrado."
 
 
-@mcp.tool()
+@authenticated_tool()
 def gitlab_list_merges(project_id: int, state: str = "opened", username: str = "MCP") -> str:
     """Lista Merge Requests de um projeto GitLab.
 
@@ -449,6 +532,7 @@ def gitlab_list_merges(project_id: int, state: str = "opened", username: str = "
         state: Estado (opened, closed, merged, all).
         username: Nome do usuario RYO.
     """
+    _require(username, "integrations", "gitlab")
     token, url = _get_integration_token(username, "gitlab")
     if not token:
         return "GitLab nao configurado."
@@ -463,8 +547,8 @@ def gitlab_list_merges(project_id: int, state: str = "opened", username: str = "
 #  CODIGO SEGURO (SANDBOX)
 # ═══════════════════════════════════════════════════════════════
 
-@mcp.tool()
-def executar_codigo(linguagem: str, codigo: str) -> str:
+@authenticated_tool()
+def executar_codigo(linguagem: str, codigo: str, username: Optional[str] = None) -> str:
     """Executa codigo em ambiente isolado (Docker se disponivel, senao local).
 
     Linguagens suportadas: python, javascript, typescript, go, rust, ruby, php.
@@ -473,6 +557,7 @@ def executar_codigo(linguagem: str, codigo: str) -> str:
         linguagem: Linguagem de programacao (python, javascript, etc).
         codigo: Codigo fonte completo a ser executado.
     """
+    _require(username, "agent", "execute")
     from modules.sandbox import executar_codigo as _executar
     result = _executar(linguagem, codigo)
     modo = result.get("mode", "local")
@@ -488,7 +573,7 @@ def executar_codigo(linguagem: str, codigo: str) -> str:
 #  RAG - BUSCA SEMANTICA
 # ═══════════════════════════════════════════════════════════════
 
-@mcp.tool()
+@authenticated_tool()
 def rag_search(query: str, n_results: int = 5, username: Optional[str] = None) -> str:
     """Busca documentos indexados usando busca semantica (RAG).
 
@@ -497,6 +582,7 @@ def rag_search(query: str, n_results: int = 5, username: Optional[str] = None) -
         n_results: Numero de resultados (padrao: 5).
         username: Nome do usuario para filtrar por departamento.
     """
+    _require(username, "rag", "search")
     from modules.rag.search import SemanticSearch
     searcher = SemanticSearch()
     results = searcher.search(query, n_results=n_results, username=username)
@@ -510,13 +596,14 @@ def rag_search(query: str, n_results: int = 5, username: Optional[str] = None) -
     return "\n\n---\n\n".join(parts)
 
 
-@mcp.tool()
+@authenticated_tool()
 def listar_templates(username: str = "MCP") -> str:
     """Lista templates de documentos disponiveis para o perfil do usuario.
 
     Args:
         username: Nome do usuario.
     """
+    _require(username, "documents", "generate")
     from modules.documents.template_engine import listar_templates as _listar
     templates = _listar(username)
     if not templates:
@@ -525,7 +612,7 @@ def listar_templates(username: str = "MCP") -> str:
     return "Templates disponiveis:\n" + "\n".join(lines)
 
 
-@mcp.tool()
+@authenticated_tool()
 def gerar_documento(template_id: str, valores: dict, formato: str = "docx", username: str = "MCP", filename: Optional[str] = None) -> str:
     """Gera um documento a partir de um template.
 
@@ -536,6 +623,7 @@ def gerar_documento(template_id: str, valores: dict, formato: str = "docx", user
         username: Nome do usuario.
         filename: Nome opcional do arquivo de saida.
     """
+    _require(username, "documents", "generate")
     from modules.documents.template_engine import gerar_documento_de_template
     try:
         path = gerar_documento_de_template(
@@ -556,7 +644,7 @@ def gerar_documento(template_id: str, valores: dict, formato: str = "docx", user
 #  ANALISE DE CODIGO
 # ═══════════════════════════════════════════════════════════════
 
-@mcp.tool()
+@authenticated_tool()
 def analisar_codigo(file: str, run_tools: bool = True, username: str = "MCP") -> str:
     """Analise detalhada de codigo-fonte com IA e linters.
 
@@ -565,6 +653,7 @@ def analisar_codigo(file: str, run_tools: bool = True, username: str = "MCP") ->
         run_tools: Se deve executar linters (ruff, mypy, pytest, eslint).
         username: Nome do usuario.
     """
+    _require(username, "tools", "use")
     from commands.files import CODE_EXTENSIONS, LINGUAGENS_POR_EXTENSAO, ler_codigo, buscar_arquivo_por_nome, _analisar_com_powershell
 
     arquivo = buscar_arquivo_por_nome(file)
@@ -617,7 +706,7 @@ def analisar_codigo(file: str, run_tools: bool = True, username: str = "MCP") ->
     return analysis
 
 
-@mcp.tool()
+@authenticated_tool()
 def historico_analises(analysis_id: Optional[str] = None, username: str = "MCP") -> str:
     """Mostra o historico de analises de codigo realizadas.
 
@@ -647,7 +736,7 @@ def historico_analises(analysis_id: Optional[str] = None, username: str = "MCP")
 #  INTEGRACAO (CHAT COM IA)
 # ═══════════════════════════════════════════════════════════════
 
-@mcp.tool()
+@authenticated_tool()
 def chat(mensagem: str, username: str = "MCP") -> str:
     """Envia uma mensagem para a IA do RYO e retorna a resposta.
 
@@ -655,13 +744,15 @@ def chat(mensagem: str, username: str = "MCP") -> str:
         mensagem: Texto da mensagem para o assistente.
         username: Nome do usuario.
     """
-    from memory import criar_sessao, obter_session_id_por_token, adicionar_mensagem_chat
+    _require(username, "chat", "send")
+    from memory import criar_sessao
     from ai_service import gerar_resposta_ia
 
-    session_id = criar_sessao(username)
-    adicionar_mensagem_chat(session_id, mensagem, "human")
-    resposta = gerar_resposta_ia(mensagem, session_id, username)
-    return resposta
+    token = _mcp_token() or ""
+    session_id = criar_sessao(username, token)
+    # gerar_resposta_ia ja persiste usuario e assistente quando session_id
+    # e informado — nao duplicar a mensagem do usuario aqui.
+    return gerar_resposta_ia(mensagem, session_id, username)
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -692,7 +783,17 @@ def _get_integration_token(username: str, service: str):
 # ═══════════════════════════════════════════════════════════════
 
 def main():
-    mcp.run()
+    transport = os.getenv("MCP_TRANSPORT", "stdio").strip().lower()
+    if transport in {"sse", "streamable-http"}:
+        # No SDK v2 as variaveis MCP_* / .env nao sao lidas automaticamente.
+        porta = int(os.getenv("MCP_PORT") or os.getenv("PORT") or "8321")
+        try:
+            mcp.run(transport=transport, port=porta)
+        except TypeError:
+            # SDK v1 antigo: porta pode vir apenas das variaveis do servidor.
+            mcp.run(transport=transport)
+    else:
+        mcp.run(transport="stdio")
 
 
 if __name__ == "__main__":

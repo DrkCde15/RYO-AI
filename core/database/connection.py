@@ -16,13 +16,15 @@ from typing import Optional
 
 from dotenv import load_dotenv
 
-load_dotenv(override=True)
+load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 DEFAULT_DATABASE_PATH = str(BASE_DIR / "ryo.sqlite3")
 MEMORY_DB = ":memory:"
 
-_local = threading.local()
+# Conexoes :memory: precisam ser compartilhadas: uma conexao nova por
+# operacao criaria um banco vazio a cada chamada. Mantemos uma por thread.
+_memory_connections: dict[int, sqlite3.Connection] = {}
 
 
 def get_database_path() -> str:
@@ -40,9 +42,22 @@ def get_database_path() -> str:
 def get_connection() -> sqlite3.Connection:
     database_path = get_database_path()
 
-    if database_path != MEMORY_DB:
-        Path(database_path).parent.mkdir(parents=True, exist_ok=True)
+    if database_path == MEMORY_DB:
+        thread_id = threading.get_ident()
+        conn = _memory_connections.get(thread_id)
+        if conn is None:
+            conn = sqlite3.connect(
+                MEMORY_DB,
+                check_same_thread=False,
+                detect_types=sqlite3.PARSE_DECLTYPES | sqlite3.PARSE_COLNAMES,
+                timeout=30,
+            )
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA foreign_keys = ON")
+            _memory_connections[thread_id] = conn
+        return conn
 
+    Path(database_path).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(
         database_path,
         detect_types=sqlite3.PARSE_DECLTYPES | sqlite3.PARSE_COLNAMES,
@@ -50,11 +65,21 @@ def get_connection() -> sqlite3.Connection:
     )
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
-    if database_path != MEMORY_DB:
-        conn.execute("PRAGMA journal_mode = WAL")
+    conn.execute("PRAGMA journal_mode = WAL")
     return conn
 
 
 def release_connection(conn: Optional[sqlite3.Connection]) -> None:
-    if conn is not None:
+    if conn is None:
+        return
+    # A conexao :memory: e reutilizada; fecha-la apagaria o banco.
+    if _memory_connections.get(threading.get_ident()) is conn:
+        return
+    conn.close()
+
+
+def reset_memory_connections() -> None:
+    """Fecha e descarta as conexoes :memory: (util em testes)."""
+    for conn in _memory_connections.values():
         conn.close()
+    _memory_connections.clear()

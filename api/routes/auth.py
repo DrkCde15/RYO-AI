@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from memory import (
@@ -10,6 +10,7 @@ from memory import (
     get_usuario_ativo,
     logout_usuario,
     verificar_token,
+    verificar_autenticacao_persistente,
 )
 from api.middleware import get_current_user
 from modules.audit.logger import audit_log
@@ -59,17 +60,20 @@ async def register(req: RegisterRequest):
 
 
 @router.post("/logout")
-async def logout(username: str = None, token: str = None):
-    if username and token:
+async def logout(
+    username: str = Depends(get_current_user),
+    token: str | None = None,
+):
+    if token and verificar_token(token) == username:
         logout_usuario(username, token)
         audit_log(username, "logout", resource="auth", status="success")
     return {"message": "Sessão encerrada"}
 
 
 @router.get("/me")
-async def me(username: str = None):
-    if not username:
-        raise HTTPException(status_code=401, detail="Não autenticado")
+async def me(username: str | None = Depends(get_current_user)):
+    if username is None:
+        raise HTTPException(status_code=401, detail="Autenticação necessária")
 
     info = {
         "username": username,
@@ -94,6 +98,6 @@ async def me(username: str = None):
 @router.post("/verify-token")
 async def verify_token_route(token: str):
     username = verificar_token(token)
-    if not username:
-        raise HTTPException(status_code=401, detail="Token inválido")
+    if not username or not verificar_autenticacao_persistente(token):
+        raise HTTPException(status_code=401, detail="Token inválido ou sessão encerrada")
     return {"valid": True, "username": username}

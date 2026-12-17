@@ -79,13 +79,16 @@ class RAGEngine:
             metadatas=metadatas,
         )
 
-    def search(self, query: str, n_results: int = 5, filter_doc_id: Optional[str] = None, department: Optional[str] = None):
+    def search(self, query: str, n_results: int = 5, filter_doc_id: Optional[str] = None,
+               department: Optional[str] = None, username: Optional[str] = None):
         self._lazy_init()
         where = {}
         if filter_doc_id:
             where["doc_id"] = filter_doc_id
         if department:
             where["department"] = department
+        if username and not department:
+            where["username"] = username
         where = where if where else None
 
         results = self._collection.query(

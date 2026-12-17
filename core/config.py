@@ -23,7 +23,8 @@ class Settings(BaseSettings):
         case_sensitive=False,
     )
 
-    secret_key: str = "change-me"
+    # Sem valor padrao seguro: SECRET_KEY deve ser configurada explicitamente.
+    secret_key: str = ""
     api_token: str = ""
     access_token_expire_days: int = 7
 
@@ -52,6 +53,12 @@ class Settings(BaseSettings):
     gitlab_token: str = ""
     gitlab_url: str = ""
 
+    # Infraestrutura (consumida por API, MCP e sandbox)
+    cors_origins: str = ""
+    mcp_token: str = ""
+    mcp_allow_anonymous: bool = False
+    sandbox_allow_local: bool = False
+
 
 _settings: Optional[Settings] = None
 
@@ -63,7 +70,7 @@ def load_settings(reload: bool = False) -> Settings:
     """
     global _settings
     if _settings is None or reload:
-        load_dotenv(override=True)
+        load_dotenv()
         _settings = Settings()
     return _settings
 

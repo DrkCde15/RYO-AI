@@ -33,8 +33,20 @@ class SemanticSearch:
 
     def search(self, query: str, n_results: int = 5, username: Optional[str] = None):
         department = _departamento_do_usuario(username) if username else None
+        dono: Optional[str] = None
+        if username:
+            from modules.permissions.rbac import is_admin
+
+            if is_admin(username):
+                department = None
+            elif department == "Geral":
+                # Perfil sem departamento: ve apenas os proprios documentos.
+                department = None
+                dono = username
         try:
-            return self.engine.search(query, n_results=n_results, department=department)
+            return self.engine.search(
+                query, n_results=n_results, department=department, username=dono
+            )
         except Exception:
             return self._fallback_search(query, username)
 
@@ -47,6 +59,11 @@ class SemanticSearch:
             conditions = ["1=1"]
             params = []
             department = _departamento_do_usuario(username) if username else None
+            if username:
+                from modules.permissions.rbac import is_admin
+
+                if is_admin(username) or department == "Geral":
+                    department = None
 
             if department:
                 conditions.append("d.department = ?")
