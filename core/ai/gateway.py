@@ -97,6 +97,29 @@ class AIGatewayModule(Module):
         ))
         return result
 
+    def stream_chat(self, messages: list[ChatMessage], username: str | None = None,
+                    system_prompt: str | None = None,
+                    temperature: float = 0.4):
+        """Gera a resposta em chunks, publicando AI_RESPONSE ao final."""
+        provider = self._registry.resolve(username)
+        if not provider:
+            raise RuntimeError("No AI provider available")
+
+        sp = system_prompt or _build_system_prompt(username)
+        collected: list[str] = []
+        for chunk in provider.stream_chat(messages, system_prompt=sp, temperature=temperature):
+            collected.append(chunk)
+            yield chunk
+
+        self.container.event_bus.publish(Event(
+            name=Events.AI_RESPONSE,
+            data={
+                "provider": provider.config.name,
+                "model": provider.model_name,
+                "length": len("".join(collected)),
+            },
+        ))
+
     def complete(self, prompt: str, username: str | None = None,
                  system_prompt: str | None = None,
                  temperature: float = 0.4) -> str:

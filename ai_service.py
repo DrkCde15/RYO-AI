@@ -27,16 +27,31 @@ except ImportError:
     TaskType = None
 
 try:
-    REQUEST_TIMEOUT = int(os.getenv("GROQ_TIMEOUT", "30"))
+    from core.config import load_settings as _load_settings
+
+    _settings = _load_settings()
+except Exception:
+    _settings = None
+
+try:
+    REQUEST_TIMEOUT = int(
+        getattr(_settings, "groq_timeout", 0) or os.getenv("GROQ_TIMEOUT", "30") or 30
+    )
 except (TypeError, ValueError):
     REQUEST_TIMEOUT = 30
-AI_PROVIDER = os.getenv("AI_PROVIDER", "groq").strip().lower()
-API_KEY = os.getenv("API_GROQ") or os.getenv("OPENAI_API_KEY") or os.getenv("API_KEY")
-MODEL_NAME = os.getenv("MODEL_NAME", "groq/compound-mini")
+AI_PROVIDER = (getattr(_settings, "ai_provider", "") or os.getenv("AI_PROVIDER", "groq")).strip().lower()
+API_KEY = (
+    getattr(_settings, "api_groq", "")
+    or os.getenv("OPENAI_API_KEY")
+    or os.getenv("API_KEY")
+    or ""
+)
+MODEL_NAME = getattr(_settings, "model_name", "") or os.getenv("MODEL_NAME", "groq/compound-mini")
 
 PROVIDER_DEFAULTS = {
     "groq": {
-        "base_url": os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1"),
+        "base_url": getattr(_settings, "groq_base_url", "")
+        or os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1"),
         "model": "groq/compound-mini",
     },
     "openai": {

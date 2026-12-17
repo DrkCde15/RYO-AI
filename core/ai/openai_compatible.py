@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 import time
 from typing import Any
@@ -106,6 +107,71 @@ class OpenAICompatibleProvider(BaseProvider):
             usage=usage,
             raw=data,
         )
+
+    def stream_chat(self, messages: list[ChatMessage], system_prompt: str | None = None,
+                    temperature: float = 0.4, max_tokens: int | None = None):
+        """Consome ``stream=True`` do provedor OpenAI-compatível e emite deltas."""
+        payload = _build_payload(messages, self.model_name, system_prompt, temperature, max_tokens)
+        payload["stream"] = True
+        url = f"{self.config.base_url.rstrip('/')}/chat/completions"
+        headers = _build_headers(self.api_key)
+        last_error: Exception | None = None
+
+        for attempt in range(self.config.max_retries):
+            yielded = False
+            try:
+                self._check_rate_limit()
+                with requests.post(
+                    url,
+                    headers=headers,
+                    json=payload,
+                    timeout=self.config.timeout,
+                    stream=True,
+                ) as response:
+                    if response.status_code == 429:
+                        retry_after = int(response.headers.get("Retry-After", 2 ** attempt))
+                        logger.warning(
+                            "429 on %s (stream), retry %d/%d after %ds",
+                            self.config.name, attempt + 1, self.config.max_retries, retry_after,
+                        )
+                        time.sleep(retry_after)
+                        continue
+
+                    response.raise_for_status()
+
+                    for raw_line in response.iter_lines(decode_unicode=False):
+                        if not raw_line:
+                            continue
+                        line = raw_line.decode("utf-8", errors="ignore").strip()
+                        if not line.startswith("data:"):
+                            continue
+                        data = line[len("data:"):].strip()
+                        if data == "[DONE]":
+                            return
+                        try:
+                            chunk = json.loads(data)
+                        except json.JSONDecodeError:
+                            continue
+                        choices = chunk.get("choices") or []
+                        if not choices:
+                            continue
+                        delta = choices[0].get("delta") or {}
+                        content = delta.get("content")
+                        if content:
+                            yielded = True
+                            yield content
+                return
+            except requests.RequestException as exc:
+                last_error = exc
+                logger.warning(
+                    "Stream error on %s (attempt %d/%d): %s",
+                    self.config.name, attempt + 1, self.config.max_retries, exc,
+                )
+                if yielded or attempt == self.config.max_retries - 1:
+                    raise AIProviderError(str(exc)) from exc
+                time.sleep(2 ** attempt)
+
+        raise AIProviderError(f"All {self.config.max_retries} retries exhausted for {self.config.name}") from last_error
 
     def complete(self, prompt: str, system_prompt: str | None = None,
                  temperature: float = 0.4) -> AIResponse:

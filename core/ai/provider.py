@@ -47,6 +47,16 @@ class BaseProvider(ABC):
                  temperature: float = 0.4) -> AIResponse:
         ...
 
+    def stream_chat(self, messages: list[ChatMessage], system_prompt: str | None = None,
+                    temperature: float = 0.4, max_tokens: int | None = None):
+        """Gera a resposta em chunks. Fallback: delega para chat() sem streaming."""
+        yield self.chat(
+            messages,
+            system_prompt=system_prompt,
+            temperature=temperature,
+            max_tokens=max_tokens,
+        ).content
+
     @abstractmethod
     def health_check(self) -> bool:
         ...

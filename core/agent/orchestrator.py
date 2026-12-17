@@ -43,10 +43,43 @@ class AgentOrchestratorModule(Module):
             from ai_service import gerar_resposta_ia
             return lambda prompt, username=None: gerar_resposta_ia(prompt, username=username or "")
 
+    def _ensure_tools_registered(self) -> bool:
+        """Registra as ferramentas legadas na primeira execucao do agente.
+
+        O registro e lazy porque ``tools.py`` depende de bibliotecas de
+        desktop/Windows que nao devem ser exigidas apenas para iniciar o core.
+        Retorna False se nenhuma ferramenta pôde ser carregada.
+        """
+        if len(self._registry) > 0:
+            return True
+        try:
+            from core.agent.legacy_adapter import register_legacy_tools
+
+            total = register_legacy_tools(self._registry)
+            logger.info("Registered %d legacy tools in the core registry", total)
+        except Exception as exc:
+            logger.warning("Could not register legacy tools: %s", exc)
+        return len(self._registry) > 0
+
     def run_agent(self, objective: str, username: str, token: str | None = None,
-                  session_id: str | None = None) -> str:
-        agent = Agent(self.registry, self._get_ai_complete())
-        ctx = ToolContext(username=username, token=token, session_id=session_id)
+                  session_id: str | None = None, status: Any = None,
+                  confirm_callback: Any = None) -> str:
+        if not self._ensure_tools_registered():
+            raise RuntimeError(
+                "Nenhuma ferramenta disponível para o agente; "
+                "verifique a instalacao das dependencias de ferramentas."
+            )
+        agent = Agent(
+            self.registry,
+            self._get_ai_complete(),
+            confirm_callback=confirm_callback,
+        )
+        ctx = ToolContext(
+            username=username,
+            token=token,
+            session_id=session_id,
+            extra={"status": status},
+        )
         result = agent.run(objective, ctx)
 
         self.container.event_bus.publish(Event(
