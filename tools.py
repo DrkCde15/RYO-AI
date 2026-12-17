@@ -4,6 +4,7 @@ import subprocess
 from dataclasses import dataclass
 from typing import Any, Callable
 
+from ai_service import gerar_resposta_ia
 from cli_design import ryo_ask
 from commands.agenda import agenda_hoje, listar_agenda
 from commands.ai_analysis import analisar_site

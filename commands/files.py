@@ -2,10 +2,14 @@ import os
 import json
 import subprocess
 from pathlib import Path
-import pandas as pd
-import fitz
-from docx import Document
-from pptx import Presentation
+from optional_deps import opcional, opcional_attr
+
+pd = opcional("pandas", "Necessario para manipular planilhas")
+fitz = opcional("pymupdf", "Necessario para ler PDFs")
+Document = opcional_attr(opcional("docx", "Necessario para ler DOCX"), "Document")
+Presentation = opcional_attr(
+    opcional("pptx", "Necessario para ler PPTX"), "Presentation"
+)
 from commands.constants import Colors
 from commands.voice import falar
 from ai_service import gerar_resposta_ia, extrair_params_ia

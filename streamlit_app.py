@@ -47,8 +47,8 @@ def login_register():
             p = st.text_input("Senha", type="password")
             if st.form_submit_button("Entrar"):
                 data = api("POST", "/auth/login", json={"username": u, "password": p})
-                if data and data.get("access_token"):
-                    st.session_state.token = data["access_token"]
+                if data and data.get("token"):
+                    st.session_state.token = data["token"]
                     st.session_state.user = u
                     st.rerun()
     with tab2:

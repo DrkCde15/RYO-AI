@@ -6,10 +6,19 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.align import Align
 from rich.text import Text
-from prompt_toolkit import PromptSession
-from prompt_toolkit.completion import Completer, Completion
-from prompt_toolkit.formatted_text import ANSI
-from prompt_toolkit.history import InMemoryHistory
+from optional_deps import opcional, opcional_attr
+
+# prompt_toolkit e opcional: sem ele usamos input() simples.
+_pt = opcional("prompt_toolkit")
+_completion = opcional("prompt_toolkit.completion")
+_history = opcional("prompt_toolkit.history")
+_formatted = opcional("prompt_toolkit.formatted_text")
+
+PromptSession = opcional_attr(_pt, "PromptSession")
+Completer = opcional_attr(_completion, "Completer", object)
+Completion = opcional_attr(_completion, "Completion")
+InMemoryHistory = opcional_attr(_history, "InMemoryHistory")
+ANSI = opcional_attr(_formatted, "ANSI", lambda texto: texto)
 
 # Configuração de um tema moderno e cyberpunk
 custom_theme = Theme({
@@ -87,14 +96,23 @@ class CommandCompleter(Completer):
                 )
 
 
-_session = PromptSession(
-    completer=CommandCompleter(),
-    history=InMemoryHistory(),
-    complete_while_typing=True,
+_session = (
+    PromptSession(
+        completer=CommandCompleter(),
+        history=InMemoryHistory(),
+        complete_while_typing=True,
+    )
+    if PromptSession is not None and InMemoryHistory is not None
+    else None
 )
 
 
 def get_input() -> str:
+    if _session is None:
+        try:
+            return input(">>> ").strip()
+        except (KeyboardInterrupt, EOFError):
+            return ""
     try:
         return _session.prompt(ANSI("[dim]>>>[/dim] ")).strip()
     except (KeyboardInterrupt, EOFError):

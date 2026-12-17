@@ -1,0 +1,3 @@
+# Busca vetorial com ChromaDB (opcional)
+# Sem isso, o RAG usa fallback SQLite automaticamente.
+chromadb

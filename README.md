@@ -9,13 +9,14 @@ Assistente pessoal inteligente com **CLI por texto/voz**, **API REST**, **interf
 | Camada | Tecnologia |
 |--------|-----------|
 | 🧩 **IA** | Groq / OpenAI / OpenRouter (provedores OpenAI-compatíveis) + **Modelos locais via Hugging Face Transformers** |
-| 🖥️ **CLI** | Rich (terminal) + agente ReAct com 18 ferramentas |
+| 🖥️ **CLI** | Rich (terminal) + agente ReAct com 30 ferramentas |
 | 🌐 **API** | FastAPI + JWT + RBAC |
 | 🎨 **Web** | Streamlit (painel interativo) |
+| 🖥️ **Desktop** | Tauri v2 (shell Rust) + sidecar Python (SSE + diálogo nativo de aprovação) |
 | 🗄️ **Banco** | SQLite + ChromaDB (RAG vetorial) |
 | 📦 **Sandbox** | Docker (fallback local) para execução de código |
 | 🐙 **Integrações** | GitHub REST API + GitLab REST API |
-| 🔌 **MCP** | Servidor MCP (Model Context Protocol) com 40 ferramentas |
+| 🔌 **MCP** | Servidor MCP (Model Context Protocol) com 39 ferramentas autenticadas |
 | 🏗️ **Core** | Kernel da plataforma: DI container, event bus, config centralizada, lifecycle de módulos |
 
 ---
@@ -50,7 +51,7 @@ Container
 
 ### 🎯 Agente Autônomo (ReAct)
 - Planeja **5 passos** por tarefa
-- **18 ferramentas** disponíveis (CLI) + **40 ferramentas via MCP**: abrir sites, pesquisar, PowerShell, analisar código, GitHub, GitLab, templates, executar código, etc.
+- **30 ferramentas** disponíveis (CLI) + **39 ferramentas via MCP**: abrir sites, pesquisar, PowerShell, analisar código, GitHub, GitLab, templates, executar código, etc.
 - Pede **confirmação** antes de ações sensíveis
 - Registra tarefas no banco
 
@@ -104,35 +105,55 @@ Container
 - Verificação de tarefas atrasadas
 
 ### 🔌 Servidor MCP (Model Context Protocol)
-- **40 ferramentas** expostas via protocolo MCP
+- **39 ferramentas** expostas via protocolo MCP
 - Compatível com clientes MCP (Claude Desktop, Continue.dev, Cursor, etc.)
 - Transporte **stdio** (padrão) ou **SSE** (HTTP)
 - Domínios: agenda, sistema, arquivos, web/mídia, software, comunicação, GitHub/GitLab, RAG, documentos, sandbox, análise de código
 
 ---
 
-## 🚀 Instalação
+## 🚀 Instalação (simples)
 
-### 1. Ambiente virtual
-```powershell
-python -m venv .venv
-.\.venv\Scripts\activate
+**Um comando** cria o ambiente virtual, instala o necessário e gera um
+`SECRET_KEY` automaticamente:
+
+```bash
+# Linux / macOS
+./setup.sh
 ```
 
-### 2. Dependências
-
 ```powershell
-# Dependências base
-pip install -r requirements.txt
-
-# (Opcional) GPU para modelos locais - instale o PyTorch com CUDA
-# pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121
+# Windows
+.\setup.bat
 ```
 
-### 3. Navegador (Playwright) — opcional
-```powershell
-python -m playwright install chromium
+Depois use os atalhos:
+
+```bash
+./run.sh cli     # ou: .\run.bat cli
+./run.sh api     # http://localhost:8000/docs
+./run.sh web     # Streamlit (padrão)
+./run.sh mcp
+./run.sh test
 ```
+
+A instalação base **não baixa** PyTorch, modelos do Hugging Face, Chromium,
+ChromaDB nem pacotes Windows. Ela instala em segundos e já cobre CLI, API,
+painel web, RBAC, MCP, documentos e o fallback SQLite do RAG.
+
+### Recursos opcionais (só se precisar)
+
+| O que você quer | Comando (com o `.venv` ativo) |
+|---|---|
+| Busca vetorial ChromaDB | `pip install -r requirements-rag.txt` |
+| Modelos locais offline (GBs) | `pip install -r requirements-local-models.txt` |
+| Automação de navegador/YouTube | `pip install -r requirements-browser.txt` e `python -m playwright install chromium` |
+| Voz (microfone/fala) | `pip install -r requirements-voice.txt` |
+| Recursos de desktop Windows | `pip install -r requirements-windows.txt` |
+| Rodar os testes | `pip install -r requirements-test.txt` |
+
+Sem os extras, a funcionalidade correspondente avisa com mensagem clara em
+vez de quebrar a aplicação.
 
 ---
 
@@ -146,6 +167,13 @@ MODEL_NAME=groq/compound-mini
 GROQ_BASE_URL=https://api.groq.com/openai/v1
 GROQ_TIMEOUT=30
 RYO_DB_PATH=ryo.sqlite3
+ACCESS_TOKEN_EXPIRE_DAYS=7
+
+# Segurança / infraestrutura
+RYO_CORS_ORIGINS=http://localhost:8000,http://127.0.0.1:8000,http://localhost:8501
+RYO_MCP_TOKEN=            # JWT da sessao CLI; obrigatorio para clientes MCP externos
+MCP_ALLOW_ANONYMOUS=false # apenas desenvolvimento local
+SANDBOX_ALLOW_LOCAL=false # execucao local de codigo so com opt-in
 
 # Local Models (Hugging Face Transformers)
 USE_LOCAL_MODELS=false          # true para ativar modelos locais
@@ -180,11 +208,17 @@ python main.py -cli
 # Dentro do RYO, digite /mcps para iniciar o servidor MCP (stdio)
 
 # Ou em outro terminal (transporte SSE na porta 8321):
-mcp run mcps/server.py --port 8321
+MCP_TRANSPORT=sse MCP_PORT=8321 python -m mcps.server
 
 # Ou instalar como comando para clientes MCP:
 mcp install mcps/server.py --name RYO
 ```
+
+> O servidor MCP exige autenticação. Ao iniciar pelo CLI (`/mcps`), o JWT da
+> sessão é herdado automaticamente. Para clientes externos, configure
+> `RYO_MCP_TOKEN` com um JWT válido no ambiente do servidor. O parâmetro
+> `username` enviado pelo cliente é ignorado; para desenvolvimento local sem
+> token, use `MCP_ALLOW_ANONYMOUS=true`.
 
 Comandos no chat:
 ```
@@ -211,9 +245,19 @@ python -m api.server
 python main.py
 ```
 
+### Desktop (Tauri)
+```bash
+cd desktop
+cargo tauri dev
+```
+Shell Rust sobe o backend Python como sidecar em `127.0.0.1` (porta dinâmica +
+token efêmero), conversa via SSE (`/api/v1/chat/stream`, `/api/v1/agent/stream`)
+e usa diálogo nativo para aprovar ferramentas do agente. Detalhes e caminho de
+empacotamento em [`desktop/README.md`](desktop/README.md).
+
 ### Testes
 ```powershell
-python -m pytest tests/ -v    # 40 testes
+python -m pytest tests/ -v    # 100+ testes (unitários, RBAC, MCP, sandbox e API)
 ```
 
 ---
@@ -285,12 +329,13 @@ O usuário não percebe a troca. Apenas o log registra:
 C:/
 ├── main.py                    ← 🖥️ CLI: login, loop de chat, comandos de voz
 ├── agent.py                   ← 🧠 Agente ReAct (planejador 5 steps)
-├── tools.py                   ← 🛠️ 18 ferramentas (site, powershell, github, gitlab, análise, templates, sandbox...)
+├── tools.py                   ← 🛠️ 30 ferramentas (site, powershell, github, gitlab, análise, templates, sandbox...)
 ├── ai_service.py              ← 🤖 Provedor de IA (sistema de prompt com contexto do usuário)
 ├── cli_design.py              ← 🎨 Componentes Rich (spinners, cores, help)
 ├── intent_manager.py          ← 🧩 Classificador de intenções via IA
 ├── memory.py                  ← 🗄️ ORM SQLite legado (usuários, sessões, chat)
 ├── streamlit_app.py           ← 🌐 Interface web Streamlit
+├── optional_deps.py           ← imports opcionais (desktop/Windows)
 │
 ├── core/                      ← 🏗️ Kernel da plataforma
 │   ├── __init__.py             ← init_core(), get_container()
@@ -298,14 +343,21 @@ C:/
 │   ├── container.py            ← DI container (register/resolve)
 │   ├── events.py               ← Event bus pub/sub
 │   ├── module.py               ← Module(ABC) com lifecycle
-│   └── exceptions.py           ← 12 exceções do domínio
+│   ├── exceptions.py           ← 13 exceções do domínio
+│   ├── database/seed.py        ← seed canônico: papéis, permissões e vínculos
+│   └── agent/legacy_adapter.py ← expõe as ferramentas legadas ao agente do core
 │
 ├── api/                       ← 🌍 API REST (FastAPI)
 │   ├── server.py              ← Monta app, CORS, static files
-│   ├── middleware.py          ← 🔐 JWT + RBAC (get_current_user, require_permission)
+│   ├── middleware.py          ← 🔐 JWT + token desktop + RBAC
+│   ├── desktop_auth.py        ← Token efêmero e usuário local do sidecar
+│   ├── approvals.py           ← Broker de aprovação de ferramentas (SSE)
+│   ├── sse.py                 ← Formatação Server-Sent Events
 │   ├── static/index.html      ← SPA vanilla fallback (http://localhost:8000/app)
 │   └── routes/
 │       ├── auth.py            → POST /register, /login
+│       ├── chat.py            → POST /chat/stream (SSE)
+│       ├── agent.py           → POST /agent/stream, /agent/approvals/{id}
 │       ├── permissions.py     → CRUD roles, permissions
 │       ├── rag.py             → POST /upload, /search; GET /documents
 │       ├── documents.py       → POST /docx, /pdf, /pptx, /templates, /templates/generate
@@ -359,7 +411,13 @@ C:/
 │   ├── router.py              ← ModelRouter (task → modelo)
 │   ├── cache.py               ← ModelCache (singleton)
 │   └── hardware.py            ← Detecção automática de CPU/GPU
-├── tests/                     ← ✅ 40 testes (pytest)
+├── api/static/index.html      ← fallback SPA em /app
+├── supervisord.conf           ← supervisor: API + MCP no Docker
+├── setup.sh / setup.bat       ← instalacao em um comando
+├── run.sh / run.bat           ← atalhos cli/api/web/mcp/test
+├── requirements.txt           ← instalacao base (leve)
+├── requirements-*.txt         ← extras opcionais (rag, modelos, browser, voz, testes, Windows)
+├── tests/                     ← ✅ 100+ testes (pytest)
 ├── chroma_db/                 ← 🗄️ Persistência ChromaDB (gitignored)
 ├── uploads/                   ← 📤 Uploads da API
 ├── output/                    ← 📥 Documentos gerados
@@ -390,12 +448,12 @@ C:/
                            │
                ┌───────────▼────────────┐
                │  agent.py / tools.py   │ ← 🤖 ReAct
-               │  (5 steps, 18 tools)   │
+               │  (5 steps, 30 tools)   │
                └───────────┬────────────┘
                            │ chama ferramentas
                            ▼
                ┌──────────────────────┐
-               │   tools.py           │ ← 🛠️ 18 ferramentas
+               │   tools.py           │ ← 🛠️ 30 ferramentas
                │   (c/ RBAC)          │
                └──┬──────────────┬────┘
                   │              │
@@ -435,12 +493,16 @@ C:/
 
 ## 🔒 Segurança
 
-- **Senhas**: hash com algoritmo seguro
-- **Tokens GitHub/GitLab**: criptografados com Fernet
-- **JWT**: com expiração configurável
-- **RBAC**: 8 papéis, 22 permissões, verificação em cada rota e ferramenta
+- **Senhas**: hash bcrypt (com migração automática de SHA-256 legado)
+- **Tokens GitHub/GitLab e credenciais de IA**: criptografados com Fernet
+- **JWT**: expiração configurável (padrão 7 dias); `SECRET_KEY` é obrigatória
+- **RBAC**: 8 papéis, 22 permissões e 97 vínculos semeados automaticamente; primeiro usuário recebe `admin`, os seguintes `user`; verificação em rotas e ferramentas
+- **Propriedade de documentos**: usuários comuns veem apenas seus documentos; admin vê todos
+- **Templates**: restritos ao departamento do papel
+- **MCP**: exige `RYO_MCP_TOKEN` (JWT); o parâmetro `username` do cliente é ignorado
+- **CORS**: origens explícitas via `RYO_CORS_ORIGINS`
 - **Confirmação**: toda ação sensível requer `SIM` do usuário
-- **Sandbox**: execução de código em Docker (isolamento) com timeout
+- **Sandbox**: Docker com `--network none`, limites de CPU/memória/pids e `no-new-privileges`; execução local exige `SANDBOX_ALLOW_LOCAL=true`
 
 ---
 
@@ -450,12 +512,13 @@ C:/
 python -m pytest tests/ -v
 ```
 
-40 testes cobrindo:
-- ✅ Autenticação (registro, login, duplicatas)
-- ✅ RBAC (criar papéis, atribuir, verificar permissões)
-- ✅ RAG (extração de texto, chunking, engine)
-- ✅ Documentos (geração DOCX, PDF, PPTX)
-- ✅ Integrações (GitHubClient, GitLabClient)
+100+ testes cobrindo:
+- ✅ Autenticação (registro, login, duplicatas, JWT e sessões)
+- ✅ RBAC (seed de papéis/permissões, herança por papel, first-admin)
+- ✅ Segurança (propriedade de documentos, templates por departamento, MCP, sandbox)
+- ✅ Core (container, event bus, agent, AI gateway, knowledge, workflow)
+- ✅ Portabilidade (imports sem dependências de desktop/Windows)
+- ✅ API (TestClient — requer `fastapi`/`httpx` instalados)
 
 ---
 

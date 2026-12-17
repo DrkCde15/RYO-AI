@@ -4,7 +4,9 @@ import time
 import os
 from datetime import datetime
 from pathlib import Path
-from plyer import notification
+from optional_deps import opcional, opcional_attr
+
+notification = opcional_attr(opcional("plyer"), "notification")
 from commands.constants import Colors
 from commands.voice import falar
 from cli_design import ryo_ask
@@ -152,7 +154,12 @@ def checar_tarefas_atrasadas(username, modo='texto'):
     
     if atrasadas.empty: return "✅ Nenhuma tarefa atrasada!"
     
-    notification.notify(title="RYO - Atrasos", message=f"Você tem {len(atrasadas)} tarefas atrasadas!", timeout=10)
+    if notification is not None:
+        notification.notify(
+            title="RYO - Atrasos",
+            message=f"Você tem {len(atrasadas)} tarefas atrasadas!",
+            timeout=10,
+        )
     return f"⚠ Você tem {len(atrasadas)} tarefa(s) atrasada(s)!"
 
 def inicializar_sistema_agenda(username):

@@ -1,5 +1,11 @@
 import os
-from playwright.sync_api import sync_playwright
+from optional_deps import MissingDependency, opcional, opcional_attr
+
+sync_playwright = opcional_attr(
+    opcional("playwright.sync_api"),
+    "sync_playwright",
+    MissingDependency("playwright", "Instale com: python -m playwright install chromium"),
+)
 from commands.constants import Colors
 from commands.voice import falar
 

@@ -3,8 +3,10 @@ import re
 import subprocess
 import webbrowser
 from pathlib import Path
-import pywhatkit as kit
-import yt_dlp
+from optional_deps import MissingDependency, opcional
+
+kit = opcional("pywhatkit", "Necessario para tocar musica/YouTube")
+yt_dlp = opcional("yt_dlp", "Necessario para baixar videos/audios do YouTube")
 from commands.constants import Colors
 from commands.voice import falar
 

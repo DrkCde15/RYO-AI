@@ -7,7 +7,13 @@ from datetime import datetime
 from pathlib import Path
 import socket
 import requests
-from PIL import ImageGrab
+from optional_deps import MissingDependency, opcional, opcional_attr
+
+ImageGrab = opcional_attr(
+    opcional("PIL.ImageGrab"),
+    "ImageGrab",
+    MissingDependency("PIL.ImageGrab", "Captura de tela disponivel apenas no Windows"),
+)
 from commands.constants import Colors
 from commands.voice import falar
 from cli_design import ryo_ask

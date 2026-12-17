@@ -1,0 +1,8 @@
+# Recursos de desktop exclusivos do Windows (opcional)
+pyautogui
+plyer
+winapps
+pyaudio
+
+# Inclui a instalacao base
+-r requirements.txt

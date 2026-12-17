@@ -1,0 +1,12 @@
+# Inferencia local offline com Hugging Face (opcional, downloads de GBs)
+# Sem isso, o RYO usa apenas provedores de API (Groq/OpenAI/OpenRouter).
+torch
+transformers
+accelerate
+huggingface_hub
+sentencepiece
+safetensors
+einops
+timm
+sentence-transformers
+bitsandbytes; platform_machine == 'x86_64'

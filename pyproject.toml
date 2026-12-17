@@ -13,45 +13,38 @@ authors = [
     {name = "RYO Team"},
 ]
 
+# Instalacao base: leve, sem modelos de IA, Chromium nem ChromaDB.
 dependencies = [
-    "playwright",
     "requests",
-    "pyautogui",
-    "pyperclip",
-    "plyer",
-    "winapps",
-    "pywhatkit",
-    "SpeechRecognition",
-    "pyttsx3",
-    "pyaudio",
-    "pandas",
-    "rich",
-    "openpyxl",
-    "python-docx",
-    "python-pptx",
-    "pillow",
-    "pymupdf",
     "python-dotenv",
-    "pyfiglet",
-    "python-jose[cryptography]",
-    "cryptography",
-    "bcrypt",
+    "rich",
     "prompt_toolkit",
-    "spacy",
+    "pyperclip",
+    "pyfiglet",
+    "pillow",
     "fastapi",
     "uvicorn",
     "pydantic",
+    "pydantic-settings",
     "python-multipart",
-    "chromadb",
+    "streamlit",
+    "python-jose[cryptography]",
+    "cryptography",
+    "bcrypt",
+    "python-docx",
+    "python-pptx",
     "reportlab",
-    "PyGithub",
-    "python-gitlab",
+    "pymupdf",
+    "pandas",
+    "openpyxl",
     "mcp",
-    "pytest",
-    "pytest-cov",
-    "httpx",
-    "transformers",
+]
+
+[project.optional-dependencies]
+rag = ["chromadb"]
+local-models = [
     "torch",
+    "transformers",
     "accelerate",
     "huggingface_hub",
     "sentencepiece",
@@ -60,15 +53,18 @@ dependencies = [
     "timm",
     "sentence-transformers",
 ]
-
-[project.optional-dependencies]
+browser = ["playwright", "yt-dlp", "pywhatkit"]
+voice = ["SpeechRecognition", "pyttsx3"]
+nlp = ["spacy", "pt-core-news-sm @ https://github.com/explosion/spacy-models/releases/download/pt_core_news_sm-3.8.0/pt_core_news_sm-3.8.0-py3-none-any.whl"]
+windows = ["pyautogui", "plyer", "winapps", "pyaudio"]
 gpu = ["bitsandbytes"]
+test = ["pytest", "pytest-cov", "httpx"]
 
 [project.scripts]
 ryo = "main:main"
 ryo-ai = "main:main"
 ryo-api = "api.server:start_server"
-ryo-mcp = "mcp.server:main"
+ryo-mcp = "mcps.server:main"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

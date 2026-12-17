@@ -1,0 +1,5 @@
+# Automacoes de navegador / YouTube (opcional)
+# Depois de instalar, baixe o Chromium: python -m playwright install chromium
+playwright
+yt-dlp
+pywhatkit

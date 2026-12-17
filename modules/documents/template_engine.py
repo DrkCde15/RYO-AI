@@ -54,6 +54,25 @@ def listar_templates(username: str) -> list[dict]:
     return templates
 
 
+def usuario_pode_usar_template(username: str, template: dict) -> bool:
+    """Impede que um perfil gere templates de outro departamento.
+
+    Usuarios sem area definida (admin/user) nao tem restricao. Quem tem
+    area (marketing, rh, finance, legal, tech/security) so usa templates
+    da sua area.
+    """
+    from modules.permissions.rbac import get_user_roles
+
+    areas = {
+        AREA_POR_ROLE.get(r["name"])
+        for r in get_user_roles(username)
+        if AREA_POR_ROLE.get(r["name"])
+    }
+    if not areas:
+        return True
+    return template.get("role") in areas
+
+
 def carregar_template(template_id: str) -> Optional[dict]:
     for dir_path in TEMPLATES_DIR.iterdir():
         if not dir_path.is_dir():
@@ -97,6 +116,10 @@ def gerar_documento_de_template(
     tmpl = carregar_template(template_id)
     if not tmpl:
         raise ValueError(f"Template '{template_id}' nao encontrado")
+    if not usuario_pode_usar_template(username, tmpl):
+        raise ValueError(
+            f"Template '{template_id}' nao esta disponivel para o perfil do usuario"
+        )
 
     content = preencher_template(tmpl, valores)
     titulo = valores.get("titulo") or tmpl["name"]

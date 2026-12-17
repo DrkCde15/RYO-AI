@@ -1,71 +1,38 @@
-# Core
-playwright
+# ============================================================
+# RYO — instalacao base (leve)
+# Instala em segundos. NAO baixa modelos de IA, Chromium nem PyTorch.
+# Recursos pesados estao em requirements-*.txt (ver README).
+# ============================================================
+
+# Nucleo
 requests
-pyautogui
-pyperclip
-plyer
-winapps
-pywhatkit
-SpeechRecognition
-pyttsx3
-pyaudio
-pandas
-rich
-openpyxl
 python-dotenv
-pyfiglet
+rich
 prompt_toolkit
-yt-dlp
-
-# Documents
-python-docx
-python-pptx
-pymupdf
+pyperclip
+pyfiglet
 pillow
-reportlab
 
-# Security & Auth
+# API + painel web
+fastapi
+uvicorn
+pydantic
+pydantic-settings
+python-multipart
+streamlit
+
+# Seguranca (JWT, bcrypt, Fernet)
 python-jose[cryptography]
 cryptography
 bcrypt
 
-# AI & NLP
-spacy
+# Documentos e planilhas (usa wheels, sem compilacao)
+python-docx
+python-pptx
+reportlab
+pymupdf
+pandas
+openpyxl
 
-# API
-fastapi
-uvicorn
-pydantic
-python-multipart
-
-# RAG
-chromadb
-
-# Integrations
-PyGithub
-python-gitlab
-
-# MCP Protocol
+# Protocolo MCP
 mcp
-
-# Testing
-pytest
-pytest-cov
-httpx
-
-# spaCy model (install after spacy)
-pt-core-news-sm @ https://github.com/explosion/spacy-models/releases/download/pt_core_news_sm-3.8.0/pt_core_news_sm-3.8.0-py3-none-any.whl
-
-# Local Models (Hugging Face Transformers)
-# Install with: pip install -r requirements.txt
-# or for GPU: pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121
-transformers
-torch
-accelerate
-huggingface_hub
-sentencepiece
-safetensors
-einops
-timm
-sentence-transformers
-bitsandbytes; platform_machine == 'x86_64'

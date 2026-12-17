@@ -60,9 +60,14 @@ def limpar_login_local() -> None:
 def normalizar(texto: str) -> str:
     return " ".join(texto.strip().lower().split())
 
-def _iniciar_mcp_server(username: str) -> None:
+def _iniciar_mcp_server(username: str, token: str) -> None:
     import sys
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+    # O servidor MCP herda o JWT da sessao CLI e passa a exigir token em
+    # todas as ferramentas (o parametro `username` do cliente é ignorado).
+    if token:
+        os.environ["RYO_MCP_TOKEN"] = token
 
     console.print("[brand]Servidor MCP RYO[/brand]")
     console.print("")
@@ -72,7 +77,7 @@ def _iniciar_mcp_server(username: str) -> None:
     console.print("    [command]mcp install mcps/server.py --name RYO[/command]")
     console.print("")
     console.print("  [dim]Opcao 2 - Servidor HTTP (outro terminal):[/dim]")
-    console.print("    [command]mcp run mcps/server.py --port 8321[/command]")
+    console.print("    [command]MCP_TRANSPORT=sse MCP_PORT=8321 python -m mcps.server[/command]")
     console.print("    [dim]Depois configure o cliente MCP com URL:[/dim]")
     console.print("    [command]http://127.0.0.1:8321/sse[/command]")
     console.print("")
@@ -365,7 +370,7 @@ def loop_chat(username: str, token: str) -> str:
             continue
 
         if comando_normalizado in MCPS_COMMANDS:
-            _iniciar_mcp_server(username)
+            _iniciar_mcp_server(username, token)
             continue
 
         if comando_normalizado in VOICE_COMMANDS:

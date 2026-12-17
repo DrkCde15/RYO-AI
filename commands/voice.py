@@ -1,4 +1,6 @@
-import pyttsx3
+from optional_deps import opcional
+
+pyttsx3 = opcional("pyttsx3", "Necessario para sintese de voz")
 import threading
 import time
 from queue import Queue
@@ -26,7 +28,10 @@ class VoiceCommandSystem:
             engine.setProperty('volume', 0.9)
             return engine
         except Exception as e:
-            print(f"Voice engine initialization failed: {e}")
+            # pyttsx3 e opcional: sem ele o restante da CLI continua util.
+            import logging
+
+            logging.getLogger(__name__).debug("Voz indisponivel: %s", e)
             return None
 
     def _start_command_processor(self):

@@ -1,0 +1,9 @@
+# Base + dependencias minimas de teste
+-r requirements.txt
+
+pytest
+pytest-cov
+httpx
+
+# tests/conftest.py registra stubs condicionais para mcp/jose/pydantic-settings
+# quando algum pacote nao estiver disponivel.

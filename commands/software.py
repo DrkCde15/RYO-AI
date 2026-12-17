@@ -4,9 +4,11 @@ import time
 import webbrowser
 from urllib.parse import quote_plus
 
-import pyautogui
-import pyperclip
-import winapps
+from optional_deps import opcional
+
+pyautogui = opcional("pyautogui", "Requerido para automatizacao de teclado/mouse")
+pyperclip = opcional("pyperclip", "Requerido para area de transferencia")
+winapps = opcional("winapps", "Disponivel apenas no Windows")
 from commands.constants import Colors
 from commands.voice import falar
 from commands.permissions import is_admin, relancar_como_admin
