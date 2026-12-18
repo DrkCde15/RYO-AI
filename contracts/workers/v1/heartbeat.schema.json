@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ryo.ai/contracts/workers/v1/heartbeat.schema.json",
+  "title": "WorkerHeartbeat",
+  "description": "Sinal de vida e capacidade enviado periodicamente por um worker.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "worker_id",
+    "sent_at",
+    "status",
+    "active_jobs"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "v1"
+    },
+    "worker_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "sent_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "status": {
+      "type": "string",
+      "enum": ["idle", "busy", "draining"]
+    },
+    "active_jobs": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000
+    },
+    "current_job_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "uniqueItems": true,
+      "maxItems": 1000
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "status": { "const": "idle" } },
+        "required": ["status"]
+      },
+      "then": {
+        "properties": {
+          "active_jobs": { "const": 0 },
+          "current_job_ids": { "maxItems": 0 }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "status": { "const": "busy" } },
+        "required": ["status"]
+      },
+      "then": {
+        "properties": {
+          "active_jobs": { "minimum": 1 }
+        }
+      }
+    }
+  ]
+}

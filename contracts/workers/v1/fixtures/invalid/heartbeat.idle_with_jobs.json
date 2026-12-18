@@ -1,0 +1,10 @@
+{
+  "schema_version": "v1",
+  "worker_id": "worker-1",
+  "sent_at": "2026-12-18T12:10:00Z",
+  "status": "idle",
+  "active_jobs": 1,
+  "current_job_ids": [
+    "job-1"
+  ]
+}

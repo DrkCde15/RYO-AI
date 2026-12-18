@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ryo.ai/contracts/workers/v1/cancellation.schema.json",
+  "title": "WorkerCancellation",
+  "description": "Pedido de cancelamento cooperativo enviado a um worker para um job.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "job_id",
+    "requested_at",
+    "reason"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "v1"
+    },
+    "job_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "requested_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "requested_by": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "grace_period_seconds": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 300,
+      "default": 10
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 1000
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "schema_version": "v1",
+  "job_id": "job-20261218-0001",
+  "status": "running",
+  "attempt": 1,
+  "started_at": "2026-12-18T12:00:01Z",
+  "finished_at": "2026-12-18T12:00:03Z",
+  "duration_ms": 2000,
+  "output": {
+    "chunks": 4,
+    "embedding_version": "v1"
+  },
+  "retryable": false,
+  "worker_id": "worker-1"
+}

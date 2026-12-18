@@ -1,0 +1,19 @@
+{
+  "schema_version": "v1",
+  "job_id": "job-20261218-0001",
+  "type": "rag.ingest",
+  "attempt": 1,
+  "timeout_seconds": 0,
+  "created_at": "2026-12-18T12:00:00Z",
+  "idempotency_key": "doc-abc123:embedding-v1",
+  "payload": {
+    "document_id": "doc-abc123",
+    "path": "uploads/abc.pdf"
+  },
+  "priority": 50,
+  "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+  "metadata": {
+    "tenant": "ryo",
+    "source": "desktop"
+  }
+}
