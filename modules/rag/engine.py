@@ -1,19 +1,50 @@
-import os
-import uuid
-from pathlib import Path
-from typing import Optional
+from __future__ import annotations
 
-from database.sqlite.connection import get_connection, release_connection
+import logging
+from pathlib import Path
+from typing import Any, Optional
+
+from core.knowledge.embedder import EmbeddingService
+
+logger = logging.getLogger(__name__)
 
 CHROMA_PERSIST_DIR = Path(__file__).resolve().parent.parent.parent / "chroma_db"
 
 
+class _EmbeddingFunctionAdapter:
+    """Adapta o ``EmbeddingService`` real à interface do ChromaDB.
+
+    Não existe fallback por hash/MD5: sem modelo real, o erro
+    ``EmbeddingUnavailableError`` é propagado.
+    """
+
+    def __init__(self, embedder: EmbeddingService) -> None:
+        self._embedder = embedder
+
+    def __call__(self, input=None, texts=None, **kwargs):  # noqa: A002
+        values = input if input is not None else texts
+        if values is None:
+            values = kwargs.get("documents") or []
+        if isinstance(values, str):
+            values = [values]
+        return self._embedder.embed_documents(list(values))
+
+
 class RAGEngine:
-    def __init__(self, persist_directory: Optional[str] = None):
+    def __init__(
+        self,
+        persist_directory: Optional[str] = None,
+        embedder: EmbeddingService | None = None,
+    ):
         self.persist_directory = persist_directory or str(CHROMA_PERSIST_DIR)
         self._chroma_client = None
         self._collection = None
-        self._embedding_function = None
+        self._embedder = embedder or EmbeddingService()
+        self._embedding_function = _EmbeddingFunctionAdapter(self._embedder)
+
+    @property
+    def embedding_version(self) -> str:
+        return self._embedder.version
 
     def _lazy_init(self):
         if self._chroma_client is not None:
@@ -26,73 +57,81 @@ class RAGEngine:
                 path=self.persist_directory,
                 settings=Settings(anonymized_telemetry=False),
             )
-            self._embedding_function = self._get_embedding_function()
             self._collection = self._chroma_client.get_or_create_collection(
                 name="ryo_documents",
                 embedding_function=self._embedding_function,
             )
-        except ImportError:
+        except ImportError as exc:
             raise ImportError(
                 "chromadb não instalado. Execute: pip install chromadb"
-            )
+            ) from exc
 
-    def _get_embedding_function(self):
-        try:
-            from chromadb.utils import embedding_functions
-
-            return embedding_functions.DefaultEmbeddingFunction()
-        except Exception:
-            try:
-                from chromadb.api.embeddings import EmbeddingFunction
-
-                class SimpleEmbeddingFunction(EmbeddingFunction):
-                    def __call__(self, texts):
-                        import hashlib
-
-                        result = []
-                        for text in texts:
-                            h = hashlib.md5(text.encode())
-                            vec = [ord(c) / 255.0 for c in h.hexdigest()[:16]]
-                            while len(vec) < 384:
-                                vec.extend(vec[: min(16, 384 - len(vec))])
-                            result.append(vec[:384])
-                        return result
-
-                return SimpleEmbeddingFunction()
-            except Exception:
-                return None
-
-    def index_document(self, doc_id: str, chunks: list[str], metadata: Optional[dict] = None):
+    def index_document(
+        self,
+        doc_id: str,
+        chunks: list[str],
+        metadata: Optional[dict] = None,
+    ):
         self._lazy_init()
         if not chunks:
             return
 
         metadata = metadata or {}
         ids = [f"{doc_id}_chunk_{i}" for i in range(len(chunks))]
+        vectors = self._embedder.embed_documents(chunks)
+        version = self._embedder.version
         metadatas = [
-            {**metadata, "doc_id": doc_id, "chunk_index": i} for i in range(len(chunks))
+            {
+                **metadata,
+                "doc_id": doc_id,
+                "chunk_index": i,
+                "embedding_version": version,
+            }
+            for i in range(len(chunks))
         ]
 
         self._collection.add(
             documents=chunks,
             ids=ids,
             metadatas=metadatas,
+            embeddings=vectors,
         )
 
-    def search(self, query: str, n_results: int = 5, filter_doc_id: Optional[str] = None,
-               department: Optional[str] = None, username: Optional[str] = None):
+    def search(
+        self,
+        query: str,
+        n_results: int = 5,
+        filter_doc_id: Optional[str] = None,
+        department: Optional[str] = None,
+        username: Optional[str] = None,
+    ):
         self._lazy_init()
-        where = {}
+        where: dict[str, Any] = {}
         if filter_doc_id:
             where["doc_id"] = filter_doc_id
-        if department:
+        if username:
+            try:
+                from modules.permissions.rbac import is_admin
+
+                admin = bool(is_admin(username))
+            except Exception:
+                admin = False
+            if admin:
+                if department:
+                    where["department"] = department
+            else:
+                # Fail closed: usuário comum só acessa os próprios documentos,
+                # independentemente de departamento.
+                where["username"] = username
+                if department:
+                    where["department"] = department
+        elif department:
             where["department"] = department
-        if username and not department:
-            where["username"] = username
         where = where if where else None
 
+        query_embedding = self._embedder.embed_query(query)
         results = self._collection.query(
-            query_texts=[query],
+            query_embeddings=[query_embedding],
             n_results=n_results,
             where=where,
         )
@@ -100,15 +139,25 @@ class RAGEngine:
         documents = results.get("documents", [[]])[0] if results.get("documents") else []
         metadatas = results.get("metadatas", [[]])[0] if results.get("metadatas") else []
         distances = results.get("distances", [[]])[0] if results.get("distances") else []
+        ids = results.get("ids", [[]])[0] if results.get("ids") else []
+        current_version = self._embedder.version
 
-        return [
-            {
+        output = []
+        for i in range(len(documents)):
+            metadata = dict(metadatas[i]) if i < len(metadatas) and metadatas[i] else {}
+            stored_version = metadata.get("embedding_version")
+            if stored_version is not None and stored_version != current_version:
+                # Vetor de outra versão de modelo: requer reindexação.
+                continue
+            score = 1.0 - distances[i] if i < len(distances) else 0.0
+            output.append({
+                "id": ids[i] if i < len(ids) else None,
                 "content": documents[i],
-                "metadata": metadatas[i] if i < len(metadatas) else {},
-                "score": 1.0 - distances[i] if i < len(distances) else 0.0,
-            }
-            for i in range(len(documents))
-        ]
+                "metadata": metadata,
+                "score": score,
+                "vector_score": score,
+            })
+        return output
 
     def delete_document(self, doc_id: str):
         self._lazy_init()
@@ -118,7 +167,7 @@ class RAGEngine:
         self._lazy_init()
         all_metadata = self._collection.get()["metadatas"]
         doc_ids = set()
-        for m in all_metadata:
+        for m in all_metadata or []:
             if m and "doc_id" in m:
                 doc_ids.add(m["doc_id"])
         return sorted(doc_ids)
@@ -126,4 +175,8 @@ class RAGEngine:
     def get_collection_stats(self) -> dict:
         self._lazy_init()
         count = self._collection.count()
-        return {"total_chunks": count, "collection_name": "ryo_documents"}
+        return {
+            "total_chunks": count,
+            "collection_name": "ryo_documents",
+            "embedding_version": self._embedder.version,
+        }

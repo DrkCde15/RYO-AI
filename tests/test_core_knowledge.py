@@ -63,22 +63,40 @@ class TestChunker:
 
 
 class TestEmbedder:
-    def test_fallback_embedder(self):
-        from core.knowledge.embedder import EmbeddingService, _HashEmbedder
+    def test_query_and_passage_prefixes_and_normalization(self):
+        from core.knowledge.embedder import EmbeddingService
 
-        embedder = EmbeddingService()
-        embedder._model = _HashEmbedder()
-        vec = embedder.embed_query("test")
-        assert len(vec) == 384
-        assert all(isinstance(v, float) for v in vec)
+        calls: list[list[str]] = []
 
-    def test_embed_multiple(self):
-        from core.knowledge.embedder import _HashEmbedder
+        def fake_encoder(texts: list[str]) -> list[list[float]]:
+            calls.append(list(texts))
+            return [[3.0, 4.0] if "foo" in t else [0.0, 5.0] for t in texts]
 
-        h = _HashEmbedder()
-        result = h(["hello", "world"])
-        assert len(result) == 2
-        assert len(result[0]) == 384
+        embedder = EmbeddingService(
+            model_name="intfloat/multilingual-e5-small",
+            encoder=fake_encoder,
+        )
+        vec = embedder.embed_query("foo")
+        assert calls[-1] == ["query: foo"]
+        assert vec == [0.6, 0.8]
+        assert embedder.dimensions == 2
+        assert embedder.version == "intfloat/multilingual-e5-small:2"
+
+        result = embedder.embed_documents(["bar", "foo"])
+        assert calls[-1] == ["passage: bar", "passage: foo"]
+        assert result == [[0.0, 1.0], [0.6, 0.8]]
+
+    def test_missing_backend_raises_instead_of_hash_fallback(self, monkeypatch):
+        import sys
+
+        from core.exceptions import EmbeddingUnavailableError
+        from core.knowledge.embedder import EmbeddingService
+
+        monkeypatch.setitem(sys.modules, "sentence_transformers", None)
+        embedder = EmbeddingService(model_name="intfloat/multilingual-e5-small")
+        with pytest.raises(EmbeddingUnavailableError):
+            embedder.embed_query("teste")
+        assert embedder.available is False
 
 
 class TestRAGService:
