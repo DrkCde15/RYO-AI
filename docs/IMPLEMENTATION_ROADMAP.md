@@ -1,0 +1,299 @@
+# Roadmap de Implementação — RYO AI
+
+Este arquivo é a fonte de verdade do andamento das fases. Status possíveis:
+`TODO`, `IN_PROGRESS`, `BLOCKED`, `DONE`.
+
+Regras:
+
+- Uma tarefa só vira `DONE` com código real, testes executados e documentação.
+- Dependências externas (credenciais, GPU, toolchain Rust, banco PostgreSQL) são
+  registradas como `BLOCKED`, sem impedir tarefas independentes.
+- Cada fase termina com relatório de testes e arquivos alterados.
+
+## Fase 0 — Diagnóstico
+
+| ID | Tarefa | Status | Evidência |
+|---|---|---|---|
+| 0.1 | Inventário do repositório e pontos de entrada | DONE | `docs/DIAGNOSTICO_TECNICO.md` |
+| 0.2 | Identificação de riscos críticos | DONE | Seções C1–C9 do diagnóstico |
+| 0.3 | Baseline da suíte | DONE | 118 passed, 1 deselected |
+
+## Fase 1 — Consolidação do Core
+
+### 1.1 Agent Runtime único
+
+| ID | Tarefa | Status | Depende de | Evidência |
+|---|---|---|---|---|
+| 1.1.1 | `AgentRuntime` oficial com estado, contexto e histórico | DONE | — | `core/agent/runtime.py`, alias `agent.py`; `tests/test_p1_agent.py` |
+| 1.1.2 | Task Manager e estados persistidos | DONE | 1.1.1 | `core/agent/state.py`, `AgentTaskRepository`; testes de persistência/transições |
+| 1.1.3 | Cancellation Manager | DONE | 1.1.1 | `core/agent/cancellation.py`; cancelamento antes/depois do plano e durante execução |
+| 1.1.4 | Orchestrator como único ponto de entrada | DONE | 1.1.1 | `core/agent/orchestrator.py` (registro de serviços, tasks, cancelamentos, eventos) |
+| 1.1.5 | CLI, API, desktop, MCP e workflows usando o runtime | DONE | 1.1.4 | API/SSE e desktop via `agent_orchestrator`; CLI via shim `agent.py` → orchestrator; workflows via `Executor` seguro; MCP sem execução de agente (usa ACL/RBAC) |
+| 1.1.6 | Legacy adapter documentado e desativável | DONE | 1.1.4 | `core/agent/legacy_adapter.py` documenta descontinuação e usa `approved_tools`; `agent.py` legado mantido apenas como fallback transitório |
+
+### 1.2 Segurança de ferramentas
+
+| ID | Tarefa | Status | Depende de | Evidência |
+|---|---|---|---|---|
+| 1.2.1 | Metadados de risco/permissão/timeout no `ToolSpec` | DONE | — | `core/agent/tool.py` (`RiskLevel`, `ToolSpec`, `ToolExecutionState`) |
+| 1.2.2 | Validação de argumentos com JSON Schema/Pydantic | DONE | 1.2.1 | `core/agent/validation.py` com `jsonschema` Draft 2020-12 e validação legada |
+| 1.2.3 | Política de autorização por usuário/ferramenta | DONE | 1.2.1 | `core/agent/permissions.py` (RBAC fail-closed, admin opcional, grants do contexto) |
+| 1.2.4 | Aprovação explícita; negar por padrão | DONE | 1.2.1 | `core/agent/executor.py`; sem callback ou callback falso/exceção nega; risco HIGH/CRITICAL exige aprovação |
+| 1.2.5 | Estados formais de execução | DONE | 1.2.1 | `ToolExecutionState` e `ExecutionRecord.transition`; transições persistidas |
+| 1.2.6 | Histórico persistente + idempotência | DONE | 1.2.1 | `core/agent/history.py`, `ToolExecutionRepository`; dedup por usuário/run/passo/args após autorização |
+| 1.2.7 | Timeout e cancelamento | DONE | 1.1.3, 1.2.1 | timeout por `ThreadPoolExecutor`; cancelamento cooperativo e por `CancellationManager` |
+| 1.2.8 | Integração do adapter legado e workflows | DONE | 1.2.4 | `LegacyToolAdapter`, `core/workflow/executor.py` usando `Executor` seguro |
+
+### 1.3 RAG
+
+| ID | Tarefa | Status | Depende de | Evidência |
+|---|---|---|---|---|
+| 1.3.1 | Provedor de embeddings real e configurável | DONE | — | `core/knowledge/embedder.py` (`sentence-transformers` configurável + encoder injetável) |
+| 1.3.2 | Remover fallback MD5/hash | DONE | 1.3.1 | fallbacks MD5/hash removidos; sem backend há degradação lexical explícita e erro honesto |
+| 1.3.3 | Versionamento de embeddings e reindexação | DONE | 1.3.1 | `embedding_version`, `chunk_embeddings`, `/rag/reindex`, `DocumentProcessor.reindex_*`; falhas preservam versão |
+| 1.3.4 | BM25 lexical | DONE | — | `core/knowledge/bm25.py` |
+| 1.3.5 | Busca híbrida com fusão RRF | DONE | 1.3.4 | `core/knowledge/retrieval.py` (RRF configurável, métricas de degradação) |
+| 1.3.6 | Reranker opcional (cross-encoder) | DONE | 1.3.5 | `core/knowledge/reranker.py` (cross-encoder injetável; fallback lexical rotulado) |
+| 1.3.7 | Context builder com orçamento e citações | DONE | 1.3.5 | `core/knowledge/context.py` (formato `arquivo#chunk`, limites chars/tokens/chunks) |
+| 1.3.8 | Avaliação (recall@k, MRR, nDCG) | DONE | 1.3.5 | `core/knowledge/evaluation.py` |
+| 1.3.9 | ACL por usuário/departamento consistente | DONE | 1.3.5 | ACL fail-closed no `RAGService`, `SemanticSearch` e rotas; admin vê todos, filtro opcional de departamento |
+| 1.3.10 | Ingestão, deduplicação e metadados | DONE | 1.3.1 | hash de conteúdo normalizado, dedup por usuário, metadados e métricas de ingestão |
+| 1.3.11 | Suporte opcional a pgvector | BLOCKED | PostgreSQL/pgvector ausentes no ambiente | interface compatível preparada; integração precisa de instância PostgreSQL |
+| 1.3.12 | ChromaDB disponível no ambiente | BLOCKED | `chromadb` não instalado | fallback local SQLite implementado e testado; integração Chroma não validada localmente |
+
+### 1.4 Model Router
+
+| ID | Tarefa | Status | Depende de | Evidência |
+|---|---|---|---|---|
+| 1.4.1 | Seleção por tarefa/capacidade/disponibilidade | DONE | — | `core/ai/router.py`, `core/ai/provider.py`, `core/ai/registry.py` |
+| 1.4.2 | Fallback entre provedores | DONE | 1.4.1 | `ProviderRegistry.resolve_candidates` + ordem de fallback do `ModelRouter` |
+| 1.4.3 | Health checks + circuit breaker | DONE | 1.4.1 | `CircuitBreaker` e cache TTL de health checks por provedor/modelo |
+| 1.4.4 | Retry com backoff exponencial + jitter | DONE | 1.4.1 | `compute_backoff`, `RetryPolicy`; aplicado no router e no provedor OpenAI-compatible |
+| 1.4.5 | Timeouts, concorrência e métricas | DONE | 1.4.1 | timeout por chamada, `ConcurrencyLimiter`, `ProviderMetrics` |
+| 1.4.6 | Tokens/custos e cache | DONE | 1.4.5 | `extract_usage`, `estimate_cost`, `ResponseCache` LRU/TTL com clonagem |
+| 1.4.7 | Erros de provedor não viram resposta | DONE | — | `BaseProvider.get_response` e gateway propagam `AIProviderError` |
+| 1.4.8 | Integração com o AI Gateway | DONE | 1.4.1 | `core/ai/gateway.py` delega ao router preservando `registry.resolve` e status |
+
+### 1.5 Testes da Fase 1
+
+| ID | Tarefa | Status | Evidência |
+|---|---|---|---|
+| 1.5.1 | Testes de runtime/planejamento/execução | DONE | `tests/test_p1_agent.py` — 51 passed |
+| 1.5.2 | Testes de validação/permissão/aprovação | DONE | `tests/test_p1_agent.py` |
+| 1.5.3 | Testes de isolamento entre usuários | DONE | ACL RAG e histórico/tarefas por usuário em `tests/test_p1_rag.py`, `tests/test_p1_agent.py` |
+| 1.5.4 | Testes de RAG/embeddings/híbrido | DONE | `tests/test_p1_rag.py` — 39 passed |
+| 1.5.5 | Testes de router/fallback/circuit breaker | DONE | `tests/test_p1_router.py` — 49 passed |
+| 1.5.6 | Suíte completa sem regressões | DONE | `.venv/bin/python -m pytest -q` — **258 passed** |
+
+### Evidências da Fase 1
+
+Arquivos criados:
+
+- Runtime/segurança: `core/agent/runtime.py`, `errors.py`, `validation.py`,
+  `permissions.py`, `cancellation.py`, `history.py`, `state.py`,
+  `core/database/repositories/tool_execution_repository.py`.
+- RAG: `core/knowledge/bm25.py`, `reranker.py`, `metrics.py`, `context.py`,
+  `retrieval.py`, `evaluation.py`, `modules/rag/metrics.py`.
+- Model Router: `core/ai/resilience.py`, `core/ai/router.py`.
+- Testes: `tests/test_p1_agent.py`, `tests/test_p1_rag.py`,
+  `tests/test_p1_router.py`.
+- Documentação: `docs/DIAGNOSTICO_TECNICO.md`, `docs/IMPLEMENTATION_ROADMAP.md`.
+
+Arquivos modificados relevantes:
+
+- `core/agent/{tool,executor,registry,agent,__init__,orchestrator,legacy_adapter}.py`,
+  `core/workflow/{executor,module}.py`, `tools.py`.
+- `core/knowledge/{chunker,embedder,vector_store,rag,__init__}.py`,
+  `modules/rag/{engine,processor,search,__init__}.py`, `api/routes/rag.py`.
+- `core/ai/{provider,openai_compatible,registry,gateway,__init__}.py`.
+- `core/config.py`, `core/exceptions.py`, `core/database/{schema,module}.py`,
+  `database/sqlite/schema.py`, `tests/test_core_knowledge.py`, `README.md`.
+
+Problemas/pendências conhecidos:
+
+- `sentence-transformers`/`torch` não estão instalados no `.venv`; os caminhos
+  reais de embedding são testados com encoder injetado e o modo lexical SQLite
+  foi validado. A execução com o modelo real depende da instalação dessas
+  dependências/credenciais de modelo.
+- `chromadb` e PostgreSQL/pgvector não estão disponíveis localmente (tarefas
+  1.3.11/1.3.12 permanecem `BLOCKED`; o armazenamento local SQLite está
+  implementado e testado).
+- Toolchain Rust/Tauri ausente; compilação nativa do desktop não foi validada
+  nesta fase.
+- `agent.py` mantém fallback legado somente quando o container/core não está
+  disponível; é uma ponte transitória, não uma segunda implementação oficial.
+
+## Fase 2 — Expansão de Linguagens
+
+| ID | Tarefa | Status | Depende de | Evidência |
+|---|---|---|---|---|
+| 2.1 | Frontend React + TS + Vite + Tailwind | DONE | Fase 1 | `desktop/ui/` (React 19, TS 5.9, Vite 8, Tailwind 4); SSE, chat/agente, aprovação nativa, login web; 28 testes Vitest |
+| 2.2 | Contratos OpenAPI + tipos TS gerados | DONE | 1.x | `api/schemas.py`, `api/openapi.py`, `scripts/export_openapi.py`, `docs/openapi.json`, `desktop/ui/src/api/schema.d.ts`; `tests/test_p2_openapi_contract.py` |
+| 2.3 | Expansão Rust/Tauri (comandos, CSP, hooks, docs) | DONE | 2.1 | `desktop/src-tauri/{src/main.rs,tauri.conf.json}`, `desktop/ui/src/desktop/bridge.ts`; `tests/test_p2_desktop_rust.py` |
+| 2.3.1 | Compilação/execução nativa do binário Tauri | BLOCKED | Toolchain Rust + WebKitGTK | Sem `cargo`/`rustc`/WebKitGTK no ambiente; validação estática e build da UI executados |
+| 2.4 | Contratos de workers Go | DONE | Fase 1 | `contracts/workers/v1/`, `core/workers/`, `workers/go/` (sem serviço Go); `tests/test_p2_workers_contract.py` + `go test ./...` |
+
+### 2.1 Frontend React + TypeScript
+
+- Migração incremental da UI estática (`desktop/ui/app.js`/`styles.css`,
+  removidos) para React 19 + TypeScript 5.9 + Vite 8 +
+  Tailwind CSS 4 (`@tailwindcss/vite`), preservando a fatia vertical Tauri.
+- Funcionalidades preservadas/ampliadas:
+  - bootstrap Tauri `invoke("backend_info")` + `GET /api/v1/auth/me`;
+  - chat e agente por SSE com parser incremental (chunks, CRLF, multi-linha);
+  - cancelamento via `AbortController` com marcação `(cancelado)`;
+  - aprovação de ferramentas via diálogo nativo `confirm_tool` (fallback
+    `window.confirm`) + `POST /api/v1/agent/approvals/{id}`;
+  - fallback de navegador com login/registro, token em
+    `localStorage` (`ryo.desktop.token`) e proxy Vite `/api` → `127.0.0.1:8000`;
+  - mensagens de erro HTTP/SSE e estado offline explícitos.
+- Testes: `src/api/sse.test.ts`, `src/api/client.test.ts`,
+  `src/desktop/bridge.test.ts`, `src/App.test.tsx` — 4 arquivos, 28 testes.
+
+### 2.2 Contratos OpenAPI e tipos TypeScript
+
+- `api/schemas.py`: modelos Pydantic canônicos de requests, responses, erros
+  (`ErrorResponse`, `ValidationErrorResponse`) e uniões SSE
+  (`ChatStreamEvent`, `AgentStreamEvent`).
+- Todas as rotas da API e `/health` declaram `response_model`,
+  `responses` de erro e, nas rotas SSE, `text/event-stream`; a rota raiz de
+  redirecionamento ficou fora do schema (`include_in_schema=False`).
+- `api/openapi.py`: registra os modelos SSE em `components.schemas`, remove
+  `application/json` vazio das rotas SSE e unifica respostas 422 automáticas
+  de `HTTPValidationError` para `ValidationErrorResponse`.
+- `scripts/export_openapi.py`: exporta de forma determinística
+  `docs/openapi.json` (44 paths, 69 schemas) e suporta `--check`.
+- `desktop/ui/src/api/schema.d.ts`: gerado por `openapi-typescript`
+  (`npm run generate:api`); `npm run check:api` valida a sincronia.
+- `desktop/ui/src/api/types.ts` consome os tipos gerados (`components["schemas"]`).
+
+### 2.3 Expansão Rust/Tauri
+
+- Comandos Tauri adicionais, conservadores e somente leitura:
+  - `backend_status` retorna `{ managed, process_alive, base_url }` sem
+    expor o token efêmero;
+  - `app_info` retorna `{ name, version, os, arch }` para diagnóstico.
+- `tauri.conf.json`:
+  - `frontendDist: "../ui/dist"`;
+  - `beforeDevCommand` (`npm run dev`, cwd `../ui`) e `beforeBuildCommand`
+    (`npm run build`, cwd `../ui`);
+  - CSP restritiva (`default-src 'self'`, `script-src 'self'`, sem
+    `unsafe-eval`, `connect-src` restrito a IPC/loopback) e `devCsp` para HMR;
+  - `freezePrototype: true` e `withGlobalTauri: true`.
+- Bridge TypeScript atualizada com `fetchBackendStatus` e `fetchAppInfo`.
+- `desktop/README.md` atualizado para React/Vite/Tailwind, comandos npm,
+  CSP, novos comandos Tauri e limitações de empacotamento.
+- Validação estática em `tests/test_p2_desktop_rust.py` (7 testes): JSON de
+  configuração, hooks de build, CSP/devCsp, capacidades, ícones, comandos
+  registrados, ausência de token no diagnóstico, balanceamento sintático do
+  Rust e presença dos comandos na bridge.
+
+### 2.4 Contratos de workers Go
+
+- JSON Schemas oficiais em `contracts/workers/v1/`:
+  `job.schema.json`, `result.schema.json`, `heartbeat.schema.json`,
+  `cancellation.schema.json` (Draft 2020-12, `additionalProperties: false`).
+- Fixtures: 9 válidas e 19 inválidas em `contracts/workers/v1/fixtures/`.
+- Módulo Go `workers/go` (sem binário/serviço, apenas contratos):
+  `contracts/contracts.go` com structs, decodificação estrita
+  (`DisallowUnknownFields`, campos obrigatórios, rejeição de dados extras) e
+  validação semântica; `contracts_test.go` cobre todas as fixtures e
+  round-trips.
+- Python `core/workers/contracts.py`: modelos Pydantic equivalentes,
+  `load_schema` e `validate_payload` via `jsonschema` Draft 2020-12 com
+  verificador de `date-time`; `tests/test_p2_workers_contract.py` valida
+  schemas, fixtures, paridade Go ↔ JSON Schema ↔ Pydantic e regras
+  semânticas (43 testes).
+
+### Evidências da Fase 2
+
+Arquivos criados:
+
+- Frontend: `desktop/ui/package.json`, `package-lock.json`, `tsconfig.json`,
+  `vite.config.ts`, `index.html`, `src/main.tsx`, `src/App.tsx`,
+  `src/styles.css`, `src/types.ts`, `src/api/{client,sse,types,schema.d.ts}`,
+  `src/components/{AuthScreen,Composer,MessageList,TopBar}.tsx`,
+  `src/desktop/bridge.ts`, `src/test/{setup.ts,http.ts}`, testes
+  `src/App.test.tsx`, `src/api/{client,sse}.test.ts`,
+  `src/desktop/bridge.test.ts`.
+- Contratos: `api/schemas.py`, `api/openapi.py`,
+  `scripts/export_openapi.py`, `docs/openapi.json`,
+  `desktop/ui/src/api/schema.d.ts`.
+- Workers: `contracts/workers/v1/*.schema.json`,
+  `contracts/workers/v1/fixtures/{valid,invalid}/*.json`,
+  `workers/go/go.mod`, `workers/go/contracts/contracts.go`,
+  `workers/go/contracts/contracts_test.go`, `core/workers/__init__.py`,
+  `core/workers/contracts.py`.
+- Testes: `tests/test_p2_openapi_contract.py`,
+  `tests/test_p2_desktop_rust.py`, `tests/test_p2_workers_contract.py`.
+
+Arquivos modificados relevantes:
+
+- `api/server.py`, `api/routes/{__init__,auth,chat,agent,permissions,rag,documents,github,gitlab}.py`.
+- `desktop/src-tauri/src/main.rs`, `desktop/src-tauri/tauri.conf.json`,
+  `desktop/README.md`.
+- `requirements.txt` (`jsonschema` explícito para validação de ferramentas e
+  contratos de workers).
+- `desktop/ui/app.js` e `desktop/ui/styles.css` removidos (substituídos por
+  `src/`).
+
+Testes executados:
+
+- `.venv/bin/python -m pytest tests/test_p2_openapi_contract.py tests/test_p2_desktop_rust.py tests/test_p2_workers_contract.py -q` — **58 passed**.
+- `cd desktop/ui && npm run typecheck` — ok.
+- `cd desktop/ui && npm run test:run` — **4 arquivos, 28 passed**.
+- `cd desktop/ui && npm run build` — ok (`dist/index.html`, CSS/JS gerados).
+- `cd desktop/ui && npm run check:api` — tipos TS em sincronia.
+- `cd workers/go && go test ./...` — `ok github.com/ryo-ai/ryo/workers/contracts`.
+- `.venv/bin/python -m pytest -q` — **316 passed**.
+
+Problemas/pendências conhecidos:
+
+- Compilação e execução nativa do binário Tauri não foram validadas
+  localmente (sem `cargo`/`rustc`/WebKitGTK); tarefa 2.3.1 permanece
+  `BLOCKED` até ambiente com toolchain Rust/Tauri.
+- Testes de UI rodam em jsdom com `fetch`/`invoke` simulados; não há teste
+  end-to-end com WebView real nem instalador empacotado com sidecar Python.
+- O módulo Go contém apenas contratos e validação (por decisão de escopo);
+  nenhum worker/serviço Go foi criado.
+- O fallback de login no navegador guarda o token JWT em `localStorage`
+  (adequado para dev desktop/web local; produção deve preferir cookie
+  httpOnly ou keychain do SO).
+- `sentence-transformers`/PostgreSQL/ChromaDB continuam indisponíveis no
+  ambiente (pendências da Fase 1 permanecem registradas).
+
+## Fase 3 — Inteligência Multiagente
+
+| ID | Tarefa | Status |
+|---|---|---|
+| 3.1 | Supervisor | TODO |
+| 3.2 | Code/Research/Data/Automation agents | TODO |
+| 3.3 | Execução paralela controlada | TODO |
+| 3.4 | Memória compartilhada e checkpoints | TODO |
+
+## Fase 4 — Plataforma Extensível
+
+| ID | Tarefa | Status |
+|---|---|---|
+| 4.1 | Plugin SDK | TODO |
+| 4.2 | Marketplace | TODO |
+| 4.3 | Workflow Builder visual | TODO |
+| 4.4 | Observabilidade/OpenTelemetry | TODO |
+| 4.5 | Scheduler persistente | TODO |
+
+## Registro de execução
+
+| Data | Fase | Testes | Resultado |
+|---|---|---|---|
+| 2026-12-18 | 0 | `.venv/bin/python -m pytest -q` | 118 passed, 1 deselected |
+| 2026-12-18 | 1 | `.venv/bin/python -m pytest tests/test_p1_rag.py -q` | 39 passed |
+| 2026-12-18 | 1 | `.venv/bin/python -m pytest tests/test_p1_router.py -q` | 49 passed |
+| 2026-12-18 | 1 | `.venv/bin/python -m pytest tests/test_p1_agent.py -q` | 51 passed |
+| 2026-12-18 | 1 | `.venv/bin/python -m pytest -q` | 258 passed |
+| 2026-12-18 | 2 | `.venv/bin/python -m pytest tests/test_p2_openapi_contract.py tests/test_p2_desktop_rust.py tests/test_p2_workers_contract.py -q` | 58 passed |
+| 2026-12-18 | 2 | `cd desktop/ui && npm run typecheck` | ok |
+| 2026-12-18 | 2 | `cd desktop/ui && npm run test:run` | 4 arquivos, 28 passed |
+| 2026-12-18 | 2 | `cd desktop/ui && npm run build` | build ok (dist gerado) |
+| 2026-12-18 | 2 | `cd desktop/ui && npm run check:api` | tipos TS em sincronia |
+| 2026-12-18 | 2 | `cd workers/go && go test ./...` | ok |
+| 2026-12-18 | 2 | `.venv/bin/python -m pytest -q` | 316 passed |

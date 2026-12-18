@@ -12,7 +12,7 @@ Assistente pessoal inteligente com **CLI por texto/voz**, **API REST**, **interf
 | 🖥️ **CLI** | Rich (terminal) + agente ReAct com 30 ferramentas |
 | 🌐 **API** | FastAPI + JWT + RBAC |
 | 🎨 **Web** | Streamlit (painel interativo) |
-| 🖥️ **Desktop** | Tauri v2 (shell Rust) + sidecar Python (SSE + diálogo nativo de aprovação) |
+| 🖥️ **Desktop** | Tauri v2 (shell Rust) + React 19/TypeScript/Vite/Tailwind + sidecar Python (SSE + diálogo nativo de aprovação) |
 | 🗄️ **Banco** | SQLite + ChromaDB (RAG vetorial) |
 | 📦 **Sandbox** | Docker (fallback local) para execução de código |
 | 🐙 **Integrações** | GitHub REST API + GitLab REST API |
@@ -247,17 +247,33 @@ python main.py
 
 ### Desktop (Tauri)
 ```bash
+cd desktop/ui && npm install
+cd ../..
 cd desktop
 cargo tauri dev
 ```
 Shell Rust sobe o backend Python como sidecar em `127.0.0.1` (porta dinâmica +
 token efêmero), conversa via SSE (`/api/v1/chat/stream`, `/api/v1/agent/stream`)
-e usa diálogo nativo para aprovar ferramentas do agente. Detalhes e caminho de
-empacotamento em [`desktop/README.md`](desktop/README.md).
+e usa diálogo nativo para aprovar ferramentas do agente. O frontend é React +
+TypeScript + Vite + Tailwind CSS, com tipos gerados de `docs/openapi.json`.
+Detalhes, testes (`npm run test:run`) e caminho de empacotamento em
+[`desktop/README.md`](desktop/README.md).
+
+### Contratos da API e workers
+```bash
+# OpenAPI canônico + tipos TypeScript
+.venv/bin/python scripts/export_openapi.py
+cd desktop/ui && npm run generate:api && npm run check:api
+
+# Contratos workers/v1 (fixtures, Pydantic e Go)
+.venv/bin/python -m pytest tests/test_p2_workers_contract.py
+cd workers/go && go test ./...
+```
 
 ### Testes
 ```powershell
-python -m pytest tests/ -v    # 100+ testes (unitários, RBAC, MCP, sandbox e API)
+python -m pytest tests/ -v    # backend (unitários, RAG, router, RBAC, API, desktop, contratos)
+cd desktop/ui; npm run test:run   # frontend (Vitest + Testing Library)
 ```
 
 ---
@@ -336,6 +352,15 @@ C:/
 ├── memory.py                  ← 🗄️ ORM SQLite legado (usuários, sessões, chat)
 ├── streamlit_app.py           ← 🌐 Interface web Streamlit
 ├── optional_deps.py           ← imports opcionais (desktop/Windows)
+│
+├── desktop/                   ← 🖥️ App Tauri: shell Rust + UI React + sidecar Python
+│   ├── ui/                    ← React 19 + TypeScript + Vite + Tailwind (SSE/aprovação)
+│   ├── src-tauri/             ← Sidecar, porta/token, CSP, aprovação nativa de tools
+│   └── README.md              ← Como rodar, testar e empacotar
+│
+├── contracts/workers/v1/      ← 📜 JSON Schemas + fixtures dos workers
+├── workers/go/                ← 🐹 Módulo Go de contratos workers (structs + testes)
+├── docs/openapi.json          ← 🔌 Contrato OpenAPI canônico exportado
 │
 ├── core/                      ← 🏗️ Kernel da plataforma
 │   ├── __init__.py             ← init_core(), get_container()
@@ -417,7 +442,7 @@ C:/
 ├── run.sh / run.bat           ← atalhos cli/api/web/mcp/test
 ├── requirements.txt           ← instalacao base (leve)
 ├── requirements-*.txt         ← extras opcionais (rag, modelos, browser, voz, testes, Windows)
-├── tests/                     ← ✅ 100+ testes (pytest)
+├── tests/                     ← ✅ Testes (pytest: core, segurança, API, desktop, contratos)
 ├── chroma_db/                 ← 🗄️ Persistência ChromaDB (gitignored)
 ├── uploads/                   ← 📤 Uploads da API
 ├── output/                    ← 📥 Documentos gerados
