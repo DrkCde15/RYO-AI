@@ -7,7 +7,9 @@ from typing import Any
 
 from core.ai.provider import AIResponse, BaseProvider, ChatMessage
 from core.ai.registry import ProviderRegistry
+from core.ai.router import ModelRouter
 from core.events import Event, Events
+from core.exceptions import AIProviderNotFoundError
 from core.module import Module
 
 logger = logging.getLogger(__name__)
@@ -59,15 +61,23 @@ class AIGatewayModule(Module):
     def __init__(self, container) -> None:
         super().__init__(container)
         self._registry: ProviderRegistry | None = None
+        self._router: ModelRouter | None = None
 
     @property
     def registry(self) -> ProviderRegistry:
         assert self._registry is not None
         return self._registry
 
+    @property
+    def router(self) -> ModelRouter:
+        assert self._router is not None
+        return self._router
+
     def init(self) -> None:
         self._registry = ProviderRegistry(self.container.settings)
+        self._router = ModelRouter(self._registry)
         self.container.register("provider_registry", self._registry)
+        self.container.register("model_router", self._router)
         self.container.event_bus.subscribe(Events.AI_REQUEST, self._on_ai_event)
         logger.info("AI Gateway initialized with providers: %s", self._registry.list_providers())
 
@@ -83,13 +93,19 @@ class AIGatewayModule(Module):
 
     def chat(self, messages: list[ChatMessage], username: str | None = None,
              system_prompt: str | None = None,
-             temperature: float = 0.4) -> AIResponse:
-        provider = self._registry.resolve(username)
-        if not provider:
-            raise RuntimeError("No AI provider available")
-
+             temperature: float = 0.4,
+             *, task: str = "chat") -> AIResponse:
         sp = system_prompt or _build_system_prompt(username)
-        result = provider.chat(messages, system_prompt=sp, temperature=temperature)
+        try:
+            result = self.router.chat(
+                messages,
+                username=username,
+                system_prompt=sp,
+                temperature=temperature,
+                task=task,
+            )
+        except AIProviderNotFoundError as exc:
+            raise RuntimeError("No AI provider available") from exc
 
         self.container.event_bus.publish(Event(
             name=Events.AI_RESPONSE,
@@ -99,23 +115,37 @@ class AIGatewayModule(Module):
 
     def stream_chat(self, messages: list[ChatMessage], username: str | None = None,
                     system_prompt: str | None = None,
-                    temperature: float = 0.4):
+                    temperature: float = 0.4,
+                    *, task: str = "chat"):
         """Gera a resposta em chunks, publicando AI_RESPONSE ao final."""
-        provider = self._registry.resolve(username)
-        if not provider:
-            raise RuntimeError("No AI provider available")
-
         sp = system_prompt or _build_system_prompt(username)
         collected: list[str] = []
-        for chunk in provider.stream_chat(messages, system_prompt=sp, temperature=temperature):
-            collected.append(chunk)
-            yield chunk
+        try:
+            iterator = self.router.stream_chat(
+                messages,
+                username=username,
+                system_prompt=sp,
+                temperature=temperature,
+                task=task,
+            )
+            for chunk in iterator:
+                collected.append(chunk)
+                yield chunk
+        except AIProviderNotFoundError as exc:
+            raise RuntimeError("No AI provider available") from exc
 
+        provider_name = ""
+        model_name = ""
+        last_provider = getattr(self.router, "last_provider", None)
+        if last_provider is not None:
+            config = getattr(last_provider, "config", None)
+            provider_name = getattr(config, "name", "") or ""
+            model_name = getattr(last_provider, "model_name", "") or ""
         self.container.event_bus.publish(Event(
             name=Events.AI_RESPONSE,
             data={
-                "provider": provider.config.name,
-                "model": provider.model_name,
+                "provider": provider_name,
+                "model": model_name,
                 "length": len("".join(collected)),
             },
         ))
@@ -152,8 +182,11 @@ class AIGatewayModule(Module):
             logger.debug("extract_json failed: %s", e)
         return {}
 
+    def get_router_status(self) -> dict[str, Any]:
+        return self.router.stats()
+
     def get_status(self, username: str | None = None) -> dict[str, Any]:
-        provider = self._registry.resolve(username)
+        provider = self._registry.resolve(username, task="chat")
         if not provider:
             return {"disponivel": False}
         return {
