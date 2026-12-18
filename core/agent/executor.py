@@ -1,10 +1,39 @@
+"""Executor seguro de ferramentas.
+
+Responsabilidades:
+
+- validar argumentos contra o schema da ferramenta;
+- verificar permissão do usuário;
+- exigir aprovação explícita para ferramentas sensíveis (negar por padrão);
+- aplicar timeout;
+- respeitar cancelamento;
+- impedir execução duplicada de ferramentas idempotentes;
+- registrar todas as transições no ``ExecutionHistory``.
+"""
+
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
-from typing import Any
+import time
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeoutError
+from dataclasses import replace
+from typing import Any, Callable
 
+from core.agent.cancellation import CancellationManager
+from core.agent.errors import ToolTimeoutError, ToolValidationError
+from core.agent.history import ExecutionHistory, ExecutionRecord
+from core.agent.permissions import ToolPermissionPolicy
 from core.agent.registry import ToolRegistry
-from core.agent.tool import ToolContext, ToolResult
+from core.agent.tool import (
+    ToolContext,
+    ToolExecutionState,
+    ToolResult,
+)
+from core.agent.validation import validate_tool_args
 
 logger = logging.getLogger(__name__)
 
@@ -20,32 +49,370 @@ def format_observation(step_index: int, tool_name: str, status: str, observation
     )
 
 
+def _args_digest(args: dict[str, Any]) -> str:
+    payload = json.dumps(args, sort_keys=True, default=str, ensure_ascii=False)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:24]
+
+
 class Executor:
-    def __init__(self, registry: ToolRegistry, confirm_callback=None) -> None:
+    def __init__(
+        self,
+        registry: ToolRegistry,
+        confirm_callback: Callable[[str, dict[str, Any]], bool] | None = None,
+        *,
+        history: ExecutionHistory | None = None,
+        permission_policy: ToolPermissionPolicy | None = None,
+        cancellation_manager: CancellationManager | None = None,
+        on_event: Callable[[str, dict[str, Any]], None] | None = None,
+    ) -> None:
         self._registry = registry
-        self._confirm_callback = confirm_callback or self._default_confirm
+        # None significa "sem mecanismo de aprovação": ferramentas sensíveis
+        # são negadas. Nunca existe callback padrão que autorize.
+        self._confirm_callback = confirm_callback
+        self._history = history or ExecutionHistory()
+        self._policy = permission_policy or ToolPermissionPolicy()
+        self._cancellation = cancellation_manager
+        self._on_event = on_event
+
+    @property
+    def history(self) -> ExecutionHistory:
+        return self._history
+
+    @property
+    def permission_policy(self) -> ToolPermissionPolicy:
+        return self._policy
+
+    def _emit(self, name: str, data: dict[str, Any]) -> None:
+        if self._on_event is None:
+            return
+        try:
+            self._on_event(name, data)
+        except Exception:
+            logger.debug("Falha ao publicar evento de execução %s", name, exc_info=True)
+
+    def _is_cancelled(self, ctx: ToolContext, run_id: str) -> bool:
+        if ctx.is_cancelled():
+            return True
+        if self._cancellation is not None and run_id:
+            return self._cancellation.is_cancelled(run_id)
+        return False
 
     @staticmethod
-    def _default_confirm(tool_name: str, args: dict[str, Any]) -> bool:
-        return True
+    def _new_record(
+        tool_name: str,
+        args: dict[str, Any],
+        ctx: ToolContext,
+        run_id: str,
+        task_id: str,
+        step_index: int,
+        idempotency_key: str,
+    ) -> ExecutionRecord:
+        return ExecutionRecord(
+            execution_id=str(uuid.uuid4()),
+            run_id=run_id,
+            task_id=task_id,
+            username=ctx.username,
+            step_index=step_index,
+            tool_name=tool_name,
+            args=dict(args or {}),
+            idempotency_key=idempotency_key,
+        )
 
-    def execute_step(self, tool_name: str, args: dict[str, Any],
-                     ctx: ToolContext) -> ToolResult:
-        tool = self._registry.get(tool_name)
+    def _finish(
+        self,
+        record: ExecutionRecord,
+        ctx: ToolContext,
+        *,
+        state: ToolExecutionState,
+        status: str,
+        observation: str,
+        error: str = "",
+        duration_ms: float = 0.0,
+        result: ToolResult | None = None,
+    ) -> ToolResult:
+        record.transition(
+            state,
+            status=status,
+            observation=observation,
+            error=error,
+            duration_ms=duration_ms,
+        )
+        self._history.record(record)
+        if result is None:
+            result = ToolResult(
+                observation=observation,
+                status=status,
+                state=state,
+                error=error or None,
+                duration_ms=duration_ms,
+                execution_id=record.execution_id,
+            )
+        else:
+            result.state = state
+            result.error = error or None
+            result.duration_ms = duration_ms
+            result.execution_id = record.execution_id
+        self._emit(
+            "tool.execution",
+            {
+                "execution_id": record.execution_id,
+                "run_id": record.run_id,
+                "task_id": record.task_id,
+                "username": record.username,
+                "tool": record.tool_name,
+                "state": state.value,
+                "status": result.status,
+                "duration_ms": duration_ms,
+                "error": error,
+            },
+        )
+        return result
 
-        if tool.spec.requires_confirmation:
-            if not self._confirm_callback(tool_name, args):
-                return ToolResult(
-                    observation=f"Execucao de {tool_name} cancelada pelo usuario.",
-                    status="cancelled",
-                )
+    def _run_with_timeout(
+        self, tool: Any, args: dict[str, Any], ctx: ToolContext, timeout: float
+    ) -> ToolResult:
+        if timeout is None or timeout <= 0:
+            return tool.execute(args, ctx)
+
+        pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ryo-tool")
+        future = pool.submit(tool.execute, args, ctx)
+        try:
+            return future.result(timeout=timeout)
+        except FutureTimeoutError as exc:
+            future.cancel()
+            raise ToolTimeoutError(
+                f"Ferramenta excedeu o timeout de {timeout:.2f}s."
+            ) from exc
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
+
+    def execute_step(
+        self,
+        tool_name: str,
+        args: dict[str, Any],
+        ctx: ToolContext,
+        *,
+        step_index: int = 0,
+        task_id: str = "",
+        run_id: str = "",
+    ) -> ToolResult:
+        started = time.monotonic()
+        effective_run_id = run_id or ctx.run_id or "adhoc"
+        effective_task_id = task_id or ctx.task_id or ""
+        idempotency_key = (
+            f"{ctx.username}:{effective_run_id}:{step_index}:{tool_name}:"
+            f"{_args_digest(args or {})}"
+        )
+        record = self._new_record(
+            tool_name,
+            args or {},
+            ctx,
+            effective_run_id,
+            effective_task_id,
+            step_index,
+            idempotency_key,
+        )
+
+        if self._is_cancelled(ctx, effective_run_id):
+            return self._finish(
+                record,
+                ctx,
+                state=ToolExecutionState.CANCELLED,
+                status="cancelled",
+                observation=f"Execucao de {tool_name} cancelada antes de iniciar.",
+                error="cancelled",
+            )
 
         try:
-            result = tool.execute(args, ctx)
-            return result
-        except Exception as e:
-            logger.error("Tool %s failed: %s", tool_name, e)
-            return ToolResult(
-                observation=f"Erro ao executar {tool_name}: {e}",
+            tool = self._registry.get(tool_name)
+        except Exception as exc:
+            return self._finish(
+                record,
+                ctx,
+                state=ToolExecutionState.FAILED,
                 status="error",
+                observation=f"Ferramenta indisponivel: {exc}",
+                error=str(exc),
             )
+
+        spec = tool.spec
+
+        try:
+            validated_args = validate_tool_args(spec, args)
+        except ToolValidationError as exc:
+            return self._finish(
+                record,
+                ctx,
+                state=ToolExecutionState.FAILED,
+                status="error",
+                observation=f"Argumentos invalidos para {tool_name}: {exc}",
+                error=str(exc),
+            )
+
+        decision = self._policy.check(spec, ctx.username, ctx.permissions)
+        if not decision.allowed:
+            return self._finish(
+                record,
+                ctx,
+                state=ToolExecutionState.REJECTED,
+                status="denied",
+                observation=f"Permissao negada para {tool_name}: {decision.reason}",
+                error=decision.reason,
+            )
+
+        # Proteção contra execução duplicada: apenas ferramentas declaradas
+        # idempotentes reutilizam o resultado de uma execução concluída com a
+        # mesma chave. A verificação ocorre depois de validação/permissão para
+        # que uma repetição nunca contorne autorização.
+        if spec.idempotent:
+            existing = self._history.find_by_key(idempotency_key)
+            if existing is not None and existing.state == ToolExecutionState.COMPLETED:
+                self._emit(
+                    "tool.execution.deduplicated",
+                    {
+                        "execution_id": existing.execution_id,
+                        "run_id": effective_run_id,
+                        "tool": tool_name,
+                    },
+                )
+                return ToolResult(
+                    observation=existing.observation,
+                    status="success",
+                    data={
+                        "deduplicated": True,
+                        "execution_id": existing.execution_id,
+                    },
+                    state=ToolExecutionState.COMPLETED,
+                    duration_ms=0.0,
+                    execution_id=existing.execution_id,
+                )
+
+        execution_ctx = ctx
+        if spec.requires_approval:
+            callback = ctx.approval_callback or self._confirm_callback
+            record.transition(
+                ToolExecutionState.PENDING_APPROVAL,
+                status="pending_approval",
+            )
+            self._history.record(record)
+            self._emit(
+                "tool.approval_required",
+                {
+                    "execution_id": record.execution_id,
+                    "run_id": effective_run_id,
+                    "username": ctx.username,
+                    "tool": tool_name,
+                    "args": validated_args,
+                    "risk": spec.risk.value,
+                },
+            )
+
+            # Sem callback explícito não existe aprovação possível: negar.
+            if callback is None:
+                return self._finish(
+                    record,
+                    ctx,
+                    state=ToolExecutionState.REJECTED,
+                    status="cancelled",
+                    observation=f"Execucao de {tool_name} cancelada: aprovacao obrigatoria ausente.",
+                    error="approval_callback_missing",
+                )
+
+            try:
+                approved = bool(callback(tool_name, validated_args))
+            except Exception as exc:
+                logger.warning("Callback de aprovacao falhou para %s: %s", tool_name, exc)
+                approved = False
+            if not approved:
+                return self._finish(
+                    record,
+                    ctx,
+                    state=ToolExecutionState.REJECTED,
+                    status="cancelled",
+                    observation=f"Execucao de {tool_name} cancelada pelo usuario.",
+                    error="approval_denied",
+                )
+            record.transition(ToolExecutionState.APPROVED, status="approved")
+            self._history.record(record)
+            execution_ctx = replace(ctx, approved_tools=set(ctx.approved_tools))
+            execution_ctx.approved_tools.add(tool_name)
+
+        record.transition(ToolExecutionState.EXECUTING, status="executing")
+        self._history.record(record)
+        self._emit(
+            "tool.execution.started",
+            {
+                "execution_id": record.execution_id,
+                "run_id": effective_run_id,
+                "tool": tool_name,
+                "username": ctx.username,
+            },
+        )
+
+        timeout = spec.timeout_seconds
+        try:
+            result = self._run_with_timeout(tool, validated_args, execution_ctx, timeout)
+        except ToolTimeoutError as exc:
+            duration = (time.monotonic() - started) * 1000.0
+            return self._finish(
+                record,
+                ctx,
+                state=ToolExecutionState.FAILED,
+                status="timeout",
+                observation=f"Timeout ao executar {tool_name}: {exc}",
+                error=str(exc),
+                duration_ms=duration,
+            )
+        except Exception as exc:
+            duration = (time.monotonic() - started) * 1000.0
+            logger.error("Tool %s failed: %s", tool_name, exc, exc_info=True)
+            return self._finish(
+                record,
+                ctx,
+                state=ToolExecutionState.FAILED,
+                status="error",
+                observation=f"Erro ao executar {tool_name}: {exc}",
+                error=str(exc),
+                duration_ms=duration,
+            )
+
+        duration = (time.monotonic() - started) * 1000.0
+        if not isinstance(result, ToolResult):
+            result = ToolResult(observation=str(result), status="success")
+
+        if self._is_cancelled(execution_ctx, effective_run_id):
+            result.status = "cancelled"
+            result.observation = f"Execucao de {tool_name} cancelada."
+            return self._finish(
+                record,
+                ctx,
+                state=ToolExecutionState.CANCELLED,
+                status="cancelled",
+                observation=result.observation,
+                error="cancelled",
+                duration_ms=duration,
+                result=result,
+            )
+
+        state = result.state
+        if result.status == "success":
+            state = ToolExecutionState.COMPLETED
+        elif result.status in ("cancelled", "rejected"):
+            state = (
+                ToolExecutionState.REJECTED
+                if result.status == "rejected"
+                else ToolExecutionState.CANCELLED
+            )
+        elif result.status in ("error", "failed", "timeout", "denied"):
+            state = ToolExecutionState.FAILED
+
+        return self._finish(
+            record,
+            ctx,
+            state=state,
+            status=result.status,
+            observation=result.observation,
+            error=result.error or "",
+            duration_ms=duration,
+            result=result,
+        )

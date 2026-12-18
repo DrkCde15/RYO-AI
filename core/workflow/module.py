@@ -14,8 +14,15 @@ class WorkflowModule(Module):
     def init(self) -> None:
         tool_registry = self._resolve_tool_registry()
         ai_complete = self._get_ai_complete()
+        history = self._resolve_optional("execution_history")
+        permission_policy = self._resolve_optional("tool_permission_policy")
 
-        self._executor = WorkflowExecutor(tool_registry=tool_registry, ai_complete=ai_complete)
+        self._executor = WorkflowExecutor(
+            tool_registry=tool_registry,
+            ai_complete=ai_complete,
+            history=history,
+            permission_policy=permission_policy,
+        )
         self._scheduler = WorkflowScheduler()
 
         self.container.register("workflow_executor", self._executor)
@@ -33,6 +40,12 @@ class WorkflowModule(Module):
     def _resolve_tool_registry(self):
         try:
             return self.container.resolve("tool_registry")
+        except Exception:
+            return None
+
+    def _resolve_optional(self, name: str):
+        try:
+            return self.container.resolve(name)
         except Exception:
             return None
 

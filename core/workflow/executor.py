@@ -8,6 +8,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from typing import Any
 
+from core.agent.executor import Executor
+from core.agent.history import ExecutionHistory
 from core.agent.registry import ToolRegistry
 from core.agent.tool import ToolContext
 from core.workflow.definition import StepType, Workflow, WorkflowStep, WorkflowStatus
@@ -17,10 +19,26 @@ logger = logging.getLogger(__name__)
 
 class WorkflowExecutor:
     def __init__(self, tool_registry: ToolRegistry | None = None,
-                 ai_complete=None) -> None:
+                 ai_complete=None, confirm_callback=None,
+                 history: ExecutionHistory | None = None,
+                 permission_policy=None) -> None:
         self._tool_registry = tool_registry
         self._ai_complete = ai_complete
+        self._confirm_callback = confirm_callback
+        self._history = history or ExecutionHistory()
+        self._permission_policy = permission_policy
+        self._secure_executor: Executor | None = None
         self._pool = ThreadPoolExecutor(max_workers=4)
+
+    def _get_secure_executor(self) -> Executor:
+        if self._secure_executor is None or self._secure_executor._registry is not self._tool_registry:
+            self._secure_executor = Executor(
+                self._tool_registry,
+                self._confirm_callback,
+                history=self._history,
+                permission_policy=self._permission_policy,
+            )
+        return self._secure_executor
 
     def execute(self, workflow: Workflow) -> Workflow:
         workflow.status = WorkflowStatus.RUNNING
@@ -64,17 +82,19 @@ class WorkflowExecutor:
                 step.status = WorkflowStatus.RUNNING
 
                 if step.step_type == StepType.TOOL:
-                    self._execute_tool_step(step, ctx)
+                    self._execute_tool_step(step, workflow, ctx)
                 elif step.step_type == StepType.AI_COMPLETE:
                     self._execute_ai_step(step)
                 elif step.step_type == StepType.AGENT:
-                    self._execute_agent_step(step, ctx)
+                    self._execute_agent_step(step, workflow, ctx)
                 else:
                     step.result = f"Unknown step type: {step.step_type}"
                     step.status = WorkflowStatus.FAILED
                     return
 
                 workflow.context[step.name] = step.result
+                if step.status == WorkflowStatus.FAILED:
+                    return
 
                 if step.timeout:
                     time.sleep(0)
@@ -90,13 +110,38 @@ class WorkflowExecutor:
                 else:
                     step.status = WorkflowStatus.FAILED
 
-    def _execute_tool_step(self, step: WorkflowStep, ctx: ToolContext) -> None:
+    def _execute_tool_step(self, step: WorkflowStep, workflow: Workflow,
+                           ctx: ToolContext) -> None:
         if not self._tool_registry:
             step.result = "No tool registry available"
-            return
+            raise RuntimeError("No tool registry available")
+
+        if not self._tool_registry.has(step.tool_name):
+            # Registro lazy das ferramentas legadas (mesmo caminho do agente).
+            try:
+                from core.agent.legacy_adapter import register_legacy_tools
+
+                register_legacy_tools(self._tool_registry)
+            except Exception as exc:
+                logger.warning("Falha ao registrar ferramentas legadas: %s", exc)
+
         args = self._resolve_args(step.args, ctx)
-        result = self._tool_registry.execute(step.tool_name, args, ctx)
+        step_index = workflow.steps.index(step) + 1 if step in workflow.steps else 0
+        result = self._get_secure_executor().execute_step(
+            step.tool_name,
+            args,
+            ctx,
+            step_index=step_index,
+            task_id=workflow.id,
+            run_id=workflow.id,
+        )
         step.result = result.observation
+        if result.status != "success":
+            step.error = result.error or result.status
+            if result.status in ("cancelled", "denied", "timeout"):
+                step.status = WorkflowStatus.FAILED
+                return
+            raise RuntimeError(result.observation)
 
     def _execute_ai_step(self, step: WorkflowStep) -> None:
         if not self._ai_complete:
@@ -106,14 +151,28 @@ class WorkflowExecutor:
         system = step.args.get("system_prompt", "")
         step.result = self._ai_complete(prompt, system_prompt=system)
 
-    def _execute_agent_step(self, step: WorkflowStep, ctx: ToolContext) -> None:
+    def _execute_agent_step(self, step: WorkflowStep, workflow: Workflow,
+                            ctx: ToolContext) -> None:
         objective = step.args.get("objective", "")
         if not objective:
             step.result = "No objective for agent step"
             return
         from core.agent.agent import Agent
-        agent = Agent(self._tool_registry, self._ai_complete)
-        step.result = agent.run(objective, ctx)
+
+        agent_ctx = ToolContext(
+            username=ctx.username,
+            token=ctx.token,
+            session_id=ctx.session_id,
+            extra=dict(ctx.extra),
+        )
+        agent = Agent(
+            self._tool_registry,
+            self._ai_complete,
+            confirm_callback=self._confirm_callback,
+            history=self._history,
+            permission_policy=self._permission_policy,
+        )
+        step.result = agent.run(objective, agent_ctx)
 
     @staticmethod
     def _resolve_args(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:

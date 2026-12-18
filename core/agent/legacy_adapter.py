@@ -1,30 +1,107 @@
-"""Ponte entre as ferramentas legadas (``tools.py``) e o agente do core.
+"""Ponte transitória entre as ferramentas legadas (``tools.py``) e o core.
 
-As ferramentas de negocio ainda vivem em ``tools.py``. Este adaptador as
-expõe como ``BaseTool`` para o ``ToolRegistry`` do core sem duplicar
-handlers, validacoes ou mensagens de confirmacao.
+O adapter existe apenas durante a migração. Regras da Fase 1:
+
+- metadados de risco/permissão são declarados aqui e aplicados pelo
+  ``Executor`` do core;
+- a confirmação é responsabilidade do ``Executor``; o adapter marca
+  ``preapproved`` no contexto legado somente quando o core já aprovou —
+  evitando duplo prompt e evitando que o runtime legado contorne o diálogo
+  nativo do desktop;
+- ferramentas legadas continuam sendo a implementação real (sem reescrever
+  handlers nesta etapa).
+
+Plano de descontinuação: substituir cada entrada de ``tools.TOOLS`` por uma
+``BaseTool`` nativa em ``core/agent/tools_nativas.py`` e remover este módulo
+quando o registry não depender mais de ``tools.py``.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from core.agent.tool import BaseTool, ToolContext, ToolResult, ToolSpec
+from core.agent.tool import (
+    BaseTool,
+    RiskLevel,
+    ToolContext,
+    ToolResult,
+    ToolSpec,
+)
+
+RISK_BY_TOOL: dict[str, RiskLevel] = {
+    "execute_powershell": RiskLevel.CRITICAL,
+    "clean_trash": RiskLevel.HIGH,
+    "analyze_file": RiskLevel.MEDIUM,
+    "analyze_code": RiskLevel.MEDIUM,
+    "analyse_code": RiskLevel.MEDIUM,
+    "run_code": RiskLevel.HIGH,
+    "open_site": RiskLevel.LOW,
+    "search_google": RiskLevel.LOW,
+    "search_web": RiskLevel.LOW,
+    "search_web_in_app": RiskLevel.LOW,
+    "play_music": RiskLevel.LOW,
+    "open_folder": RiskLevel.LOW,
+    "open_app": RiskLevel.MEDIUM,
+    "list_files": RiskLevel.LOW,
+    "list_apps": RiskLevel.LOW,
+    "show_agenda": RiskLevel.SAFE,
+    "today_agenda": RiskLevel.SAFE,
+    "check_time": RiskLevel.SAFE,
+    "check_date": RiskLevel.SAFE,
+    "check_ip": RiskLevel.SAFE,
+    "analysis_history": RiskLevel.SAFE,
+    "list_templates": RiskLevel.SAFE,
+    "generate_from_template": RiskLevel.MEDIUM,
+    "github_list_repos": RiskLevel.LOW,
+    "github_list_commits": RiskLevel.LOW,
+    "github_list_pulls": RiskLevel.LOW,
+    "github_get_diff": RiskLevel.LOW,
+    "gitlab_list_projects": RiskLevel.LOW,
+    "gitlab_list_commits": RiskLevel.LOW,
+    "gitlab_list_merges": RiskLevel.LOW,
+    "analyze_site": RiskLevel.MEDIUM,
+}
+
+TIMEOUT_BY_TOOL: dict[str, float] = {
+    "execute_powershell": 65.0,
+    "run_code": 120.0,
+}
+
+# Permissão mínima para qualquer ferramenta legada. O RBAC pode ser estendido
+# por ferramenta no futuro sem alterar o Executor.
+DEFAULT_PERMISSIONS: tuple[str, ...] = ("tools:use",)
+
+# Ferramentas cujo handler não é idempotente (evita deduplicação indevida).
+NON_IDEMPOTENT_TOOLS: frozenset[str] = frozenset({
+    "execute_powershell",
+    "run_code",
+    "clean_trash",
+    "generate_from_template",
+    "play_music",
+    "open_site",
+    "open_app",
+    "open_folder",
+})
 
 
 class LegacyToolAdapter(BaseTool):
-    """Envolve uma ``ToolDefinition`` legada como uma ferramenta do core."""
+    """Envolve uma ``ToolDefinition`` legada como ``BaseTool`` do core."""
 
     def __init__(self, definition: Any) -> None:
         self._definition = definition
+        requires_confirmation = bool(getattr(definition, "requires_confirmation", False))
+        risk = RISK_BY_TOOL.get(definition.name, RiskLevel.LOW)
+        if requires_confirmation and not risk.requires_approval:
+            risk = RiskLevel.HIGH
         self.spec = ToolSpec(
             name=definition.name,
             description=definition.description,
             parameters=dict(definition.parameters),
-            # A confirmacao ja e feita por tools.execute_tool(). Marcar True
-            # aqui provocaria um segundo prompt — e, com o confirm callback
-            # padrao do Executor, autorizaria a acao sem perguntar.
-            requires_confirmation=False,
+            requires_confirmation=requires_confirmation,
+            risk=risk,
+            permissions=DEFAULT_PERMISSIONS,
+            timeout_seconds=TIMEOUT_BY_TOOL.get(definition.name, 30.0),
+            idempotent=definition.name not in NON_IDEMPOTENT_TOOLS,
         )
 
     def execute(self, args: dict[str, Any], ctx: ToolContext) -> ToolResult:
@@ -37,19 +114,16 @@ class LegacyToolAdapter(BaseTool):
             session_id=ctx.session_id,
             status=ctx.extra.get("status"),
         )
-        observation, status = execute_tool(
-            self._definition.name, args or {}, legacy_ctx
-        )
+        # O core já validou/aprovou (ou negou) antes de chamar execute().
+        # A flag evita um segundo prompt no terminal; chamadas diretas ao
+        # adapter fora do Executor continuam sujeitas à confirmação legada.
+        legacy_ctx.preapproved = self.spec.name in ctx.approved_tools
+        observation, status = execute_tool(self._definition.name, args or {}, legacy_ctx)
         return ToolResult(observation=str(observation), status=status)
 
 
 def register_legacy_tools(registry: Any) -> int:
-    """Registra todas as ferramentas legadas no registry informado.
-
-    Retorna o numero de ferramentas registradas. O import de ``tools`` e
-    tardio para que ``init_core()`` nao exija as bibliotecas de desktop/Windows
-    apenas para montar o container.
-    """
+    """Registra todas as ferramentas legadas no registry informado."""
     from tools import TOOLS
 
     for definition in TOOLS.values():

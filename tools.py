@@ -37,6 +37,9 @@ class ToolContext:
     token: str | None = None
     session_id: str | None = None
     status: Any = None
+    # Definido pelo adapter do core somente depois de o Executor validar
+    # permissão e aprovação. Evita um segundo prompt no terminal.
+    preapproved: bool = False
 
 
 @dataclass
@@ -748,7 +751,11 @@ def execute_tool(tool_name: str, args: dict[str, Any], context: ToolContext):
     if not tool:
         return f"Ferramenta desconhecida: {tool_name}", "error"
 
-    if tool.requires_confirmation and not confirm_tool(tool, args, context):
+    if (
+        tool.requires_confirmation
+        and not getattr(context, "preapproved", False)
+        and not confirm_tool(tool, args, context)
+    ):
         return f"Execucao de {tool_name} cancelada pelo usuario.", "cancelled"
 
     try:
