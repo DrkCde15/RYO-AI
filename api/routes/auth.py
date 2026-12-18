@@ -1,6 +1,15 @@
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
 
+from api.schemas import (
+    LoginRequest,
+    MessageResponse,
+    RegisterRequest,
+    RegisterResponse,
+    TokenResponse,
+    UserInfo,
+    VerifyTokenResponse,
+    error_responses,
+)
 from memory import (
     autenticar_usuario,
     criar_usuario,
@@ -18,23 +27,11 @@ from modules.audit.logger import audit_log
 router = APIRouter()
 
 
-class LoginRequest(BaseModel):
-    username: str
-    password: str
-
-
-class RegisterRequest(BaseModel):
-    username: str
-    password: str
-
-
-class TokenResponse(BaseModel):
-    token: str
-    session_id: str
-    username: str
-
-
-@router.post("/login")
+@router.post(
+    "/login",
+    response_model=TokenResponse,
+    responses=error_responses(401, 422),
+)
 async def login(req: LoginRequest):
     token, session_id = autenticar_usuario(req.username, req.password)
     if not token:
@@ -45,7 +42,11 @@ async def login(req: LoginRequest):
     return TokenResponse(token=token, session_id=session_id, username=req.username)
 
 
-@router.post("/register")
+@router.post(
+    "/register",
+    response_model=RegisterResponse,
+    responses=error_responses(409, 422),
+)
 async def register(req: RegisterRequest):
     if verificar_usuario_existe(req.username):
         raise HTTPException(status_code=409, detail="Usuário já existe")
@@ -59,7 +60,7 @@ async def register(req: RegisterRequest):
     return {"message": "Conta criada com sucesso", "username": req.username}
 
 
-@router.post("/logout")
+@router.post("/logout", response_model=MessageResponse)
 async def logout(
     username: str = Depends(get_current_user),
     token: str | None = None,
@@ -70,7 +71,11 @@ async def logout(
     return {"message": "Sessão encerrada"}
 
 
-@router.get("/me")
+@router.get(
+    "/me",
+    response_model=UserInfo,
+    responses=error_responses(401),
+)
 async def me(username: str | None = Depends(get_current_user)):
     if username is None:
         raise HTTPException(status_code=401, detail="Autenticação necessária")
@@ -95,7 +100,11 @@ async def me(username: str | None = Depends(get_current_user)):
     return info
 
 
-@router.post("/verify-token")
+@router.post(
+    "/verify-token",
+    response_model=VerifyTokenResponse,
+    responses=error_responses(401, 422),
+)
 async def verify_token_route(token: str):
     username = verificar_token(token)
     if not username or not verificar_autenticacao_persistente(token):

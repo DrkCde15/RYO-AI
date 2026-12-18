@@ -17,25 +17,22 @@ import threading
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
 
 from api.approvals import broker as approvals_broker
 from api.middleware import require_permission
+from api.schemas import (
+    AGENT_SSE_RESPONSE,
+    AgentRequest,
+    ApprovalDecision,
+    ApprovalResponse,
+    error_responses,
+)
 from api.sse import SSE_HEADERS, format_sse
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
 APPROVAL_TIMEOUT_SECONDS = 180.0
-
-
-class AgentRequest(BaseModel):
-    objective: str = Field(min_length=1)
-    session_id: str | None = None
-
-
-class ApprovalDecision(BaseModel):
-    approved: bool
 
 
 def _get_container():
@@ -47,7 +44,10 @@ def _get_container():
         return init_core()
 
 
-@router.post("/stream")
+@router.post(
+    "/stream",
+    responses={200: AGENT_SSE_RESPONSE, **error_responses(401, 403, 422, 503)},
+)
 def agent_stream(
     req: AgentRequest,
     username: str = Depends(require_permission("agent", "execute")),
@@ -102,7 +102,11 @@ def agent_stream(
     )
 
 
-@router.post("/approvals/{approval_id}")
+@router.post(
+    "/approvals/{approval_id}",
+    response_model=ApprovalResponse,
+    responses=error_responses(401, 403, 404, 422),
+)
 def resolve_approval(
     approval_id: str,
     decision: ApprovalDecision,

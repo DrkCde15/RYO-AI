@@ -8,25 +8,19 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
 
 from api.middleware import require_permission
+from api.schemas import (
+    CHAT_SSE_RESPONSE,
+    ChatMessageIn,
+    ChatRequest,
+    error_responses,
+)
 from api.sse import SSE_HEADERS, format_sse
 from core.ai.provider import ChatMessage
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
-
-
-class ChatMessageIn(BaseModel):
-    role: Literal["user", "assistant", "system"]
-    content: str
-
-
-class ChatRequest(BaseModel):
-    messages: list[ChatMessageIn] = Field(min_length=1)
-    conversation_id: str | None = None
-    temperature: float = Field(default=0.4, ge=0.0, le=2.0)
 
 
 def _get_container():
@@ -72,7 +66,10 @@ def _persist(session_id: str, message: str, msg_type: str) -> None:
         logger.warning("Falha ao persistir mensagem de chat: %s", exc)
 
 
-@router.post("/stream")
+@router.post(
+    "/stream",
+    responses={200: CHAT_SSE_RESPONSE, **error_responses(401, 403, 422, 503)},
+)
 def chat_stream(
     req: ChatRequest,
     username: str = Depends(require_permission("chat", "send")),

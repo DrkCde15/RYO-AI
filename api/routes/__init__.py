@@ -8,6 +8,7 @@ from api.routes.rag import router as rag_router
 from api.routes.documents import router as documents_router
 from api.routes.github import router as github_router
 from api.routes.gitlab import router as gitlab_router
+from api.schemas import MessageResponse
 
 router = APIRouter()
 
@@ -21,6 +22,6 @@ router.include_router(github_router, prefix="/github", tags=["Integração GitHu
 router.include_router(gitlab_router, prefix="/gitlab", tags=["Integração GitLab"])
 
 
-@router.get("/routes")
+@router.get("/routes", response_model=MessageResponse)
 async def list_routes():
     return {"message": "RYO API v3.0 - Rotas disponíveis em /docs"}

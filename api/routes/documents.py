@@ -1,8 +1,17 @@
-from typing import Optional
 from fastapi import APIRouter, HTTPException, Depends
-from pydantic import BaseModel
 
-from api.middleware import get_current_user, require_permission
+from api.middleware import require_permission
+from api.schemas import (
+    ContentBlock,
+    DocxRequest,
+    DocumentGeneratedResponse,
+    PdfRequest,
+    PptxRequest,
+    SlideBlock,
+    TemplateGenerateRequest,
+    TemplatesResponse,
+    error_responses,
+)
 from modules.documents import generate_docx, generate_pdf, generate_pptx
 from modules.documents.template_engine import listar_templates, gerar_documento_de_template
 from modules.audit.logger import audit_log
@@ -10,42 +19,11 @@ from modules.audit.logger import audit_log
 router = APIRouter()
 
 
-class ContentBlock(BaseModel):
-    type: str = "paragraph"
-    text: str = ""
-    style: Optional[str] = None
-    data: Optional[list[list[str]]] = None
-
-
-class DocxRequest(BaseModel):
-    title: str
-    content: list[ContentBlock]
-    filename: Optional[str] = None
-    author: str = "RYO"
-
-
-class PdfRequest(BaseModel):
-    title: str
-    content: list[ContentBlock]
-    filename: Optional[str] = None
-    author: str = "RYO"
-
-
-class SlideBlock(BaseModel):
-    type: str = "content"
-    title: str = ""
-    items: Optional[list[str]] = None
-    content: Optional[str] = None
-
-
-class PptxRequest(BaseModel):
-    title: str
-    slides: list[SlideBlock]
-    filename: Optional[str] = None
-    author: str = "RYO"
-
-
-@router.post("/docx")
+@router.post(
+    "/docx",
+    response_model=DocumentGeneratedResponse,
+    responses=error_responses(401, 403, 422, 500),
+)
 async def create_docx(
     req: DocxRequest,
     username: str = Depends(require_permission("documents", "generate")),
@@ -70,7 +48,11 @@ async def create_docx(
         raise HTTPException(status_code=500, detail=f"Erro ao gerar DOCX: {str(e)}")
 
 
-@router.post("/pdf")
+@router.post(
+    "/pdf",
+    response_model=DocumentGeneratedResponse,
+    responses=error_responses(401, 403, 422, 500),
+)
 async def create_pdf(
     req: PdfRequest,
     username: str = Depends(require_permission("documents", "generate")),
@@ -95,7 +77,11 @@ async def create_pdf(
         raise HTTPException(status_code=500, detail=f"Erro ao gerar PDF: {str(e)}")
 
 
-@router.post("/pptx")
+@router.post(
+    "/pptx",
+    response_model=DocumentGeneratedResponse,
+    responses=error_responses(401, 403, 422, 500),
+)
 async def create_pptx(
     req: PptxRequest,
     username: str = Depends(require_permission("documents", "generate")),
@@ -120,14 +106,11 @@ async def create_pptx(
         raise HTTPException(status_code=500, detail=f"Erro ao gerar PPTX: {str(e)}")
 
 
-class TemplateGenerateRequest(BaseModel):
-    template_id: str
-    valores: dict
-    format: str = "docx"
-    filename: Optional[str] = None
-
-
-@router.get("/templates")
+@router.get(
+    "/templates",
+    response_model=TemplatesResponse,
+    responses=error_responses(401, 403),
+)
 async def list_templates_endpoint(
     username: str = Depends(require_permission("documents", "generate")),
 ):
@@ -135,7 +118,11 @@ async def list_templates_endpoint(
     return {"templates": templates, "count": len(templates)}
 
 
-@router.post("/templates/generate")
+@router.post(
+    "/templates/generate",
+    response_model=DocumentGeneratedResponse,
+    responses=error_responses(401, 403, 404, 422, 500),
+)
 async def generate_from_template(
     req: TemplateGenerateRequest,
     username: str = Depends(require_permission("documents", "generate")),

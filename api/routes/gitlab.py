@@ -1,20 +1,28 @@
 from typing import Optional
 from fastapi import APIRouter, HTTPException, Depends
-from pydantic import BaseModel
 
-from api.middleware import get_current_user, require_permission
+from api.middleware import require_permission
+from api.schemas import (
+    GitLabCommit,
+    GitLabConfig,
+    GitLabMergeRequest,
+    GitLabPipeline,
+    GitLabProject,
+    GitLabProjectDetail,
+    MessageResponse,
+    error_responses,
+)
 from integrations.gitlab.client import GitLabClient
 from modules.audit.logger import audit_log
 
 router = APIRouter()
 
 
-class GitLabConfig(BaseModel):
-    token: str
-    url: str = "https://gitlab.com"
-
-
-@router.post("/configure")
+@router.post(
+    "/configure",
+    response_model=MessageResponse,
+    responses=error_responses(401, 403, 422),
+)
 async def configure_gitlab(
     config: GitLabConfig,
     username: str = Depends(require_permission("integrations", "configure")),
@@ -44,7 +52,11 @@ async def configure_gitlab(
     return {"message": "GitLab configurado"}
 
 
-@router.get("/projects")
+@router.get(
+    "/projects",
+    response_model=list[GitLabProject],
+    responses=error_responses(400, 401, 403, 502),
+)
 async def list_projects(
     username: str = Depends(require_permission("integrations", "gitlab")),
 ):
@@ -59,7 +71,11 @@ async def list_projects(
         raise HTTPException(status_code=502, detail=f"Erro no GitLab: {str(e)}")
 
 
-@router.get("/projects/{project_id}")
+@router.get(
+    "/projects/{project_id}",
+    response_model=GitLabProjectDetail,
+    responses=error_responses(400, 401, 403, 502),
+)
 async def get_project(
     project_id: int,
     username: str = Depends(require_permission("integrations", "gitlab")),
@@ -75,7 +91,11 @@ async def get_project(
         raise HTTPException(status_code=502, detail=str(e))
 
 
-@router.get("/projects/{project_id}/commits")
+@router.get(
+    "/projects/{project_id}/commits",
+    response_model=list[GitLabCommit],
+    responses=error_responses(400, 401, 403, 502),
+)
 async def list_commits(
     project_id: int,
     branch: str = "main",
@@ -92,7 +112,11 @@ async def list_commits(
         raise HTTPException(status_code=502, detail=str(e))
 
 
-@router.get("/projects/{project_id}/merges")
+@router.get(
+    "/projects/{project_id}/merges",
+    response_model=list[GitLabMergeRequest],
+    responses=error_responses(400, 401, 403, 502),
+)
 async def list_merge_requests(
     project_id: int,
     state: str = "opened",
@@ -109,7 +133,11 @@ async def list_merge_requests(
         raise HTTPException(status_code=502, detail=str(e))
 
 
-@router.get("/projects/{project_id}/pipelines")
+@router.get(
+    "/projects/{project_id}/pipelines",
+    response_model=list[GitLabPipeline],
+    responses=error_responses(400, 401, 403, 502),
+)
 async def list_pipelines(
     project_id: int,
     username: str = Depends(require_permission("integrations", "gitlab")),

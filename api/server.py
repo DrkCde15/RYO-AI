@@ -9,7 +9,9 @@ from fastapi.staticfiles import StaticFiles
 
 from database.sqlite.schema import garantir_banco
 from database.sqlite.migrations import run_migrations
+from api.openapi import install_openapi
 from api.routes import router
+from api.schemas import HealthResponse
 
 
 @asynccontextmanager
@@ -55,19 +57,20 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type"],
 )
 
+install_openapi(app)
 app.include_router(router, prefix="/api/v1")
 
 _STATIC_DIR = Path(__file__).resolve().parent / "static"
 app.mount("/app", StaticFiles(directory=_STATIC_DIR, html=True), name="static")
 
 
-@app.get("/")
+@app.get("/", include_in_schema=False)
 async def root_redirect():
     from fastapi.responses import RedirectResponse
     return RedirectResponse(url="/app")
 
 
-@app.get("/health")
+@app.get("/health", response_model=HealthResponse)
 async def health_check():
     return {"status": "ok", "service": "RYO Enterprise API"}
 

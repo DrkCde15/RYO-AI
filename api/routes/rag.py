@@ -1,11 +1,20 @@
 import os
 import uuid
 from pathlib import Path
-from typing import Optional
-from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Depends
-from pydantic import BaseModel
+from fastapi import APIRouter, HTTPException, UploadFile, File, Depends
 
 from api.middleware import get_current_user, require_permission
+from api.schemas import (
+    DocumentInfo,
+    MessageResponse,
+    RagContextResponse,
+    RagSearchResponse,
+    RagStatsResponse,
+    ReindexResponse,
+    SearchRequest,
+    UploadDocumentResponse,
+    error_responses,
+)
 from modules.rag.processor import DocumentProcessor, pode_acessar_documento
 from modules.rag.search import SemanticSearch
 from modules.audit.logger import audit_log
@@ -17,12 +26,11 @@ searcher = SemanticSearch()
 UPLOAD_DIR = Path(__file__).resolve().parent.parent.parent / "uploads"
 
 
-class SearchRequest(BaseModel):
-    query: str
-    n_results: int = 5
-
-
-@router.post("/upload")
+@router.post(
+    "/upload",
+    response_model=UploadDocumentResponse,
+    responses=error_responses(400, 401, 403, 422, 500),
+)
 async def upload_document(
     file: UploadFile = File(...),
     username: str = Depends(require_permission("documents", "upload")),
@@ -64,11 +72,13 @@ async def upload_document(
             status="success",
         )
 
+        processed_doc = processor.get_document(doc_id) or {}
         return {
             "message": "Documento processado e indexado",
             "document_id": doc_id,
             "filename": file.filename,
             "file_size": len(content),
+            "embedding_version": processed_doc.get("embedding_version", ""),
         }
     except Exception as e:
         if file_path.exists():
@@ -76,7 +86,12 @@ async def upload_document(
         raise HTTPException(status_code=500, detail=f"Erro ao processar documento: {str(e)}")
 
 
-@router.post("/search")
+@router.post(
+    "/search",
+    response_model=RagSearchResponse,
+    response_model_exclude_unset=True,
+    responses=error_responses(401, 403, 422),
+)
 async def search_documents(
     req: SearchRequest,
     username: str = Depends(require_permission("rag", "search")),
@@ -92,7 +107,11 @@ async def search_documents(
     return {"query": req.query, "results": results, "count": len(results)}
 
 
-@router.post("/search/context")
+@router.post(
+    "/search/context",
+    response_model=RagContextResponse,
+    responses=error_responses(401, 403, 422),
+)
 async def search_with_context(
     req: SearchRequest,
     username: str = Depends(require_permission("rag", "search")),
@@ -101,20 +120,30 @@ async def search_with_context(
     return {"query": req.query, "context": context}
 
 
-@router.get("/documents")
+@router.get(
+    "/documents",
+    response_model=list[DocumentInfo],
+    response_model_exclude_unset=True,
+    responses=error_responses(401),
+)
 async def list_documents(
     username: str = Depends(get_current_user),
 ):
     from modules.permissions.rbac import is_admin
-    from modules.rag.search import _departamento_do_usuario
 
     if is_admin(username):
         return processor.list_documents()
-    department = _departamento_do_usuario(username)
-    return processor.list_documents(username=username, department=department)
+    # Política consistente: apenas o próprio usuário (sem vazamento por
+    # departamento para quem não é admin).
+    return processor.list_documents(username=username)
 
 
-@router.get("/documents/{doc_id}")
+@router.get(
+    "/documents/{doc_id}",
+    response_model=DocumentInfo,
+    response_model_exclude_unset=True,
+    responses=error_responses(401, 403, 404),
+)
 async def get_document(
     doc_id: str,
     username: str = Depends(get_current_user),
@@ -127,7 +156,11 @@ async def get_document(
     return doc
 
 
-@router.delete("/documents/{doc_id}")
+@router.delete(
+    "/documents/{doc_id}",
+    response_model=MessageResponse,
+    responses=error_responses(401, 403, 404),
+)
 async def delete_document(
     doc_id: str,
     username: str = Depends(require_permission("documents", "delete")),
@@ -140,17 +173,46 @@ async def delete_document(
     return {"message": "Documento deletado"}
 
 
-@router.get("/stats")
+@router.post(
+    "/reindex",
+    response_model=ReindexResponse,
+    responses=error_responses(401, 403),
+)
+async def reindex_documents(
+    username: str = Depends(require_permission("rag", "index")),
+):
+    from modules.permissions.rbac import is_admin
+
+    if is_admin(username):
+        result = processor.reindex_all()
+    else:
+        result = processor.reindex_all(username=username)
+    audit_log(
+        username=username,
+        action="rag_reindex",
+        resource="rag",
+        details=f"docs={result['documents']} chunks={result['chunks']} erros={len(result['errors'])}",
+        status="success",
+    )
+    return result
+
+
+@router.get(
+    "/stats",
+    response_model=RagStatsResponse,
+    response_model_exclude_unset=True,
+    responses=error_responses(401, 403),
+)
 async def rag_stats(
     username: str = Depends(require_permission("rag", "search")),
 ):
+    stats = processor.stats()
+    stats["retrieval"] = searcher.stats()
     try:
         from modules.rag.engine import RAGEngine
 
-        engine = RAGEngine()
-        stats = engine.get_collection_stats()
-        docs = processor.list_documents()
-        stats["total_documents"] = len(docs)
-        return stats
-    except Exception as e:
-        return {"error": str(e), "total_documents": 0, "total_chunks": 0}
+        engine_stats = RAGEngine().get_collection_stats()
+        stats["chroma"] = engine_stats
+    except Exception as exc:
+        stats["chroma"] = {"available": False, "error": str(exc)}
+    return stats
