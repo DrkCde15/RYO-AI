@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ryo-bg: #0b1020;
+  --color-ryo-elevated: #111936;
+  --color-ryo-border: #24304f;
+  --color-ryo-text: #e6e9f5;
+  --color-ryo-muted: #93a0c2;
+  --color-ryo-accent: #67e8f9;
+  --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-ryo-bg);
+    color: var(--color-ryo-text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+}
