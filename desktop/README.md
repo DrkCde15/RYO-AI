@@ -1,11 +1,17 @@
-# RYO Desktop (Tauri + Python sidecar)
+# RYO Desktop (Tauri + React/TypeScript + Python sidecar)
 
 Fatia vertical do app desktop: shell nativo em **Rust (Tauri v2)** + interface
-web na WebView + backend **Python (FastAPI)** como sidecar local.
+**React 19 + TypeScript + Vite + Tailwind CSS 4** na WebView + backend
+**Python (FastAPI)** como sidecar local.
 
 ```
 desktop/
-├── ui/                      # Frontend estático (HTML/CSS/JS, sem bundler)
+├── ui/                      # Frontend React + TS + Vite + Tailwind CSS 4
+│   ├── src/                 # App, componentes, cliente SSE/API e bridge Tauri
+│   ├── src/api/schema.d.ts  # Tipos gerados de docs/openapi.json
+│   ├── index.html
+│   ├── package.json
+│   └── vite.config.ts       # base "./", outDir "dist", proxy de dev
 ├── src-tauri/               # Shell Rust: sidecar, porta/token, diálogo nativo
 │   ├── src/main.rs
 │   ├── tauri.conf.json
@@ -30,6 +36,15 @@ desktop/
    com o FastAPI usando `Authorization: Bearer <token>`.
 5. Ao fechar o app (`RunEvent::Exit`), o Rust mata o sidecar.
 
+Comandos Tauri expostos ao frontend (`invoke_handler`):
+
+| Comando | Retorno | Uso |
+|---|---|---|
+| `backend_info` | `{ base_url, token }` | Bootstrap autenticado do sidecar |
+| `backend_status` | `{ managed, process_alive, base_url }` | Diagnóstico do processo, sem expor token |
+| `app_info` | `{ name, version, os, arch }` | Metadados para suporte/diagnóstico |
+| `confirm_tool` | `bool` | Diálogo nativo de aprovação de ferramenta sensível |
+
 O FastAPI em modo desktop (`api/desktop_auth.py`):
 
 - reconhece o token efêmero sem JWT e mapeia para o usuário local;
@@ -42,13 +57,33 @@ O FastAPI em modo desktop (`api/desktop_auth.py`):
 
 A UI chama `invoke("confirm_tool", { tool, args })` para exibir o **diálogo
 nativo do sistema operacional** (Rust/plugin dialog) antes de responder a
-aprovação ao Python.
+aprovação ao Python. Fora do Tauri (navegador/dev), o app usa login/registro
+normal via `/api/v1/auth/login` e `/api/v1/auth/register`, guarda o token em
+`localStorage` (`ryo.desktop.token`) e usa `window.confirm` como fallback.
+
+## Segurança da WebView
+
+`src-tauri/tauri.conf.json` usa:
+
+- `frontendDist: "../ui/dist"` com `base: "./"` no Vite (assets locais
+  embutidos no protocolo customizado do Tauri);
+- `beforeDevCommand`/`beforeBuildCommand` executando `npm run dev`/`npm run
+  build` em `../ui`;
+- CSP restritiva (`app.security.csp`): `default-src 'self'`, `script-src
+  'self'`, `style-src 'self' 'unsafe-inline'`, `object-src 'none'`,
+  `base-uri 'self'`, `form-action 'self'` e `connect-src` limitado ao IPC do
+  Tauri e a `127.0.0.1`/`localhost` (backend local);
+- `devCsp` equivalente para o servidor Vite com HMR (`ws://localhost:*`),
+  também sem `unsafe-eval`;
+- `freezePrototype: true` e `withGlobalTauri: true` (necessário para a bridge
+  atual via `window.__TAURI__.core.invoke`).
 
 ## Rodar em desenvolvimento
 
 Pré-requisitos:
 
 - Python 3.10+ com `.venv` na raiz do repositório (`./setup.sh`) e dependências base;
+- Node.js 20.19+ (ou 22.12+) com npm;
 - uma chave de provedor de IA no `.env` da raiz (ex.: `API_GROQ`);
 - Rust + Cargo e Tauri CLI v2:
   ```bash
@@ -57,11 +92,32 @@ Pré-requisitos:
 - dependências de sistema do Tauri (Linux): `libwebkit2gtk-4.1-dev`,
   `libgtk-3-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `build-essential`.
 
+Instale as dependências do frontend uma vez:
+
+```bash
+cd desktop/ui
+npm install
+```
+
 Depois, na raiz do repositório:
 
 ```bash
 cd desktop
 cargo tauri dev
+```
+
+O Tauri executa automaticamente o Vite em `http://localhost:5173`
+(`beforeDevCommand`) e sobe o sidecar Python.
+
+Para desenvolver apenas a UI no navegador, com proxy `/api` → `127.0.0.1:8000`:
+
+```bash
+# Terminal 1 (raiz)
+.venv/bin/python -m api.server
+
+# Terminal 2
+cd desktop/ui
+npm run dev
 ```
 
 Variáveis opcionais lidas pelo Rust:
@@ -76,6 +132,27 @@ Variáveis opcionais lidas pelo Rust:
 > Em modo `RYO_DESKTOP_BACKEND_URL`, o backend externo também precisa ter sido
 > iniciado com o mesmo `RYO_DESKTOP_TOKEN` para aceitar o header.
 
+## Frontend: contratos e testes
+
+Os tipos TypeScript são gerados do contrato OpenAPI canônico:
+
+```bash
+# Na raiz, ao mudar rotas/schemas da API:
+.venv/bin/python scripts/export_openapi.py
+
+# Em desktop/ui:
+npm run generate:api   # regenera src/api/schema.d.ts
+npm run check:api      # falha se os tipos estiverem desatualizados
+npm run typecheck      # tsc --noEmit
+npm run test:run       # Vitest + Testing Library (jsdom)
+npm run build          # tsc --noEmit && vite build -> dist/
+```
+
+Cobertura atual dos testes de UI: parser/consumo SSE (chunks, CRLF,
+multi-linha), cliente da API e erros, bridge Tauri, bootstrap desktop,
+chat/agente em SSE, cancelamento com `AbortController`, aprovação/negação via
+`confirm_tool`, login/registro no navegador, erros HTTP/SSE e modo offline.
+
 ## Testar só o backend desktop (sem Tauri)
 
 ```bash
@@ -86,6 +163,17 @@ SQLITE_DB_PATH=/tmp/ryo-desktop.sqlite3 \
 
 curl -H "Authorization: Bearer token-local" http://127.0.0.1:8765/api/v1/auth/me
 ```
+
+Testes do contrato desktop (backend + estáticos de Tauri/UI):
+
+```bash
+.venv/bin/python -m pytest tests/test_desktop_api.py tests/test_p2_desktop_rust.py
+```
+
+Sem toolchain Rust/WebKitGTK no ambiente, a compilação nativa não pode ser
+validada localmente; `tests/test_p2_desktop_rust.py` cobre estaticamente
+configuração, CSP, comandos registrados e hooks de build, e a UI é validada
+com Vitest/TypeScript/Vite.
 
 ## Empacotar (próximos passos)
 
@@ -98,11 +186,4 @@ Esta fatia ainda **não** empacota o Python no instalador. Caminho recomendado:
    já o procura quando não encontra o repositório) ou configurar `externalBin`
    no `tauri.conf.json`.
 3. Mover chaves de API do `.env` para o keychain do SO via comando Rust.
-4. Trocar `csp: null` do `tauri.conf.json` por uma CSP restrita e configurar
-   assinatura/notarização dos instaladores.
-
-## Testes
-
-```bash
-.venv/bin/python -m pytest tests/test_desktop_api.py
-```
+4. Assinatura/notarização dos instaladores.

@@ -26,6 +26,23 @@ struct BackendInfo {
     token: String,
 }
 
+#[derive(Clone, Serialize)]
+struct BackendStatus {
+    /// `true` quando o processo do backend é supervisionado por este app.
+    managed: bool,
+    /// `Some(true/false)` quando supervisionado; `None` em backend externo.
+    process_alive: Option<bool>,
+    base_url: String,
+}
+
+#[derive(Clone, Serialize)]
+struct AppInfo {
+    name: String,
+    version: String,
+    os: String,
+    arch: String,
+}
+
 struct SidecarState {
     info: BackendInfo,
     child: Mutex<Option<Child>>,
@@ -34,6 +51,34 @@ struct SidecarState {
 #[tauri::command]
 fn backend_info(state: State<SidecarState>) -> BackendInfo {
     state.info.clone()
+}
+
+/// Estado do processo do sidecar (sem expor o token efêmero). Em modo de
+/// backend externo (`RYO_DESKTOP_BACKEND_URL`), `process_alive` é `None`.
+#[tauri::command]
+fn backend_status(state: State<SidecarState>) -> BackendStatus {
+    let mut guard = state.child.lock().unwrap_or_else(|e| e.into_inner());
+    let (managed, process_alive) = match guard.as_mut() {
+        Some(child) => (true, Some(matches!(child.try_wait(), Ok(None)))),
+        None => (false, None),
+    };
+
+    BackendStatus {
+        managed,
+        process_alive,
+        base_url: state.info.base_url.clone(),
+    }
+}
+
+/// Metadados básicos do app para diagnóstico/suporte.
+#[tauri::command]
+fn app_info() -> AppInfo {
+    AppInfo {
+        name: "RYO Desktop".to_string(),
+        version: env!("CARGO_PKG_VERSION").to_string(),
+        os: std::env::consts::OS.to_string(),
+        arch: std::env::consts::ARCH.to_string(),
+    }
 }
 
 /// Diálogo nativo (OS) de confirmação para execução de ferramenta sensível.
@@ -259,7 +304,12 @@ fn stop_backend(app: &tauri::AppHandle) {
 fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![backend_info, confirm_tool])
+        .invoke_handler(tauri::generate_handler![
+            backend_info,
+            backend_status,
+            app_info,
+            confirm_tool
+        ])
         .setup(|app| {
             let handle = app.handle().clone();
             let state = start_backend(&handle)?;
