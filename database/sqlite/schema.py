@@ -70,7 +70,9 @@ def get_all_table_statements():
             username TEXT NOT NULL,
             department TEXT DEFAULT '',
             uploaded_at TEXT DEFAULT CURRENT_TIMESTAMP,
-            processed INTEGER DEFAULT 0
+            processed INTEGER DEFAULT 0,
+            content_hash TEXT DEFAULT '',
+            embedding_version TEXT DEFAULT ''
         )
         """,
         # --- Document chunks for RAG ---
@@ -82,6 +84,18 @@ def get_all_table_statements():
             content TEXT NOT NULL,
             created_at TEXT DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE ON UPDATE CASCADE
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS chunk_embeddings (
+            chunk_id TEXT NOT NULL,
+            embedding_version TEXT NOT NULL,
+            model_name TEXT NOT NULL DEFAULT '',
+            dimensions INTEGER NOT NULL DEFAULT 0,
+            vector_json TEXT NOT NULL,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (chunk_id, embedding_version),
+            FOREIGN KEY (chunk_id) REFERENCES document_chunks(id) ON DELETE CASCADE ON UPDATE CASCADE
         )
         """,
         # --- Code Analysis history ---
@@ -123,7 +137,9 @@ def get_all_index_statements():
         "CREATE INDEX IF NOT EXISTS idx_audit_logs_user ON audit_logs(username)",
         "CREATE INDEX IF NOT EXISTS idx_audit_logs_timestamp ON audit_logs(timestamp)",
         "CREATE INDEX IF NOT EXISTS idx_documents_user ON documents(username)",
+        "CREATE INDEX IF NOT EXISTS idx_documents_content_hash ON documents(username, content_hash)",
         "CREATE INDEX IF NOT EXISTS idx_document_chunks_doc ON document_chunks(document_id)",
+        "CREATE INDEX IF NOT EXISTS idx_chunk_embeddings_version ON chunk_embeddings(embedding_version, chunk_id)",
         "CREATE INDEX IF NOT EXISTS idx_code_analysis_user ON code_analysis(username)",
         "CREATE INDEX IF NOT EXISTS idx_code_analysis_created ON code_analysis(created_at)",
         "CREATE INDEX IF NOT EXISTS idx_integrations_user ON integrations(username)",

@@ -20,6 +20,7 @@ pydantic
 pydantic-settings
 python-multipart
 streamlit
+jsonschema
 
 # Seguranca (JWT, bcrypt, Fernet)
 python-jose[cryptography]

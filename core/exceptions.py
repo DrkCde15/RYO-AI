@@ -55,3 +55,15 @@ class TenantError(RYOError):
 
 class EventError(RYOError):
     """Raised when event bus operations fail."""
+
+
+class EmbeddingError(RYOError):
+    """Base error for the embedding layer."""
+
+
+class EmbeddingUnavailableError(EmbeddingError):
+    """Raised when no real embedding backend is available."""
+
+
+class RerankerUnavailableError(EmbeddingError):
+    """Raised when a requested reranker backend is unavailable."""

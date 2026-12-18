@@ -62,6 +62,9 @@ class DatabaseModule(Module):
             RoleRepository, PermissionRepository, UserRoleRepository,
         )
         from core.database.repositories.audit_repository import AuditRepository
+        from core.database.repositories.tool_execution_repository import (
+            ToolExecutionRepository,
+        )
         from core.database.repositories.document_repository import (
             DocumentRepository, DocumentChunkRepository,
             CodeAnalysisRepository, IntegrationRepository,
@@ -81,6 +84,7 @@ class DatabaseModule(Module):
             "code_analysis_repository": CodeAnalysisRepository,
             "integration_repository": IntegrationRepository,
             "agent_task_repository": AgentTaskRepository,
+            "tool_execution_repository": ToolExecutionRepository,
         }
         for name, cls in regs.items():
             self.container.register(name, cls())

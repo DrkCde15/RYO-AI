@@ -112,6 +112,27 @@ def get_all_tables() -> list[str]:
                 ON DELETE CASCADE ON UPDATE CASCADE
         )
         """,
+        # --- Tool executions (auditoria/segurança do Agent Runtime) ---
+        """
+        CREATE TABLE IF NOT EXISTS tool_executions (
+            execution_id TEXT PRIMARY KEY,
+            run_id TEXT NOT NULL,
+            task_id TEXT DEFAULT '',
+            username TEXT NOT NULL,
+            step_index INTEGER DEFAULT 0,
+            tool_name TEXT NOT NULL,
+            args_json TEXT DEFAULT '{}',
+            status TEXT DEFAULT 'pending',
+            state TEXT DEFAULT 'pending_approval',
+            observation TEXT DEFAULT '',
+            error TEXT DEFAULT '',
+            duration_ms REAL DEFAULT 0,
+            idempotency_key TEXT DEFAULT '',
+            created_at TEXT,
+            finished_at TEXT,
+            transitions_json TEXT DEFAULT '[]'
+        )
+        """,
         # --- RBAC: Roles ---
         """
         CREATE TABLE IF NOT EXISTS roles (
@@ -176,7 +197,9 @@ def get_all_tables() -> list[str]:
             username TEXT NOT NULL,
             department TEXT DEFAULT '',
             uploaded_at TEXT DEFAULT CURRENT_TIMESTAMP,
-            processed INTEGER DEFAULT 0
+            processed INTEGER DEFAULT 0,
+            content_hash TEXT DEFAULT '',
+            embedding_version TEXT DEFAULT ''
         )
         """,
         """
@@ -187,6 +210,19 @@ def get_all_tables() -> list[str]:
             content TEXT NOT NULL,
             created_at TEXT DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE ON UPDATE CASCADE
+        )
+        """,
+        # --- Embeddings versionados por chunk (RAG híbrido local) ---
+        """
+        CREATE TABLE IF NOT EXISTS chunk_embeddings (
+            chunk_id TEXT NOT NULL,
+            embedding_version TEXT NOT NULL,
+            model_name TEXT NOT NULL DEFAULT '',
+            dimensions INTEGER NOT NULL DEFAULT 0,
+            vector_json TEXT NOT NULL,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (chunk_id, embedding_version),
+            FOREIGN KEY (chunk_id) REFERENCES document_chunks(id) ON DELETE CASCADE ON UPDATE CASCADE
         )
         """,
         # --- Code Analysis ---
@@ -247,12 +283,17 @@ def get_all_indexes() -> list[str]:
         "CREATE INDEX IF NOT EXISTS idx_message_store_session_time ON message_store(session_id, timestamp)",
         "CREATE INDEX IF NOT EXISTS idx_agent_tasks_user_status ON agent_tasks(username, status)",
         "CREATE INDEX IF NOT EXISTS idx_agent_steps_task ON agent_steps(task_id, step_index)",
+        "CREATE INDEX IF NOT EXISTS idx_tool_exec_run ON tool_executions(run_id, step_index)",
+        "CREATE INDEX IF NOT EXISTS idx_tool_exec_user ON tool_executions(username, created_at)",
+        "CREATE INDEX IF NOT EXISTS idx_tool_exec_idem ON tool_executions(idempotency_key)",
         "CREATE INDEX IF NOT EXISTS idx_user_roles_username ON user_roles(username)",
         "CREATE INDEX IF NOT EXISTS idx_role_permissions_role ON role_permissions(role_id)",
         "CREATE INDEX IF NOT EXISTS idx_audit_logs_user ON audit_logs(username)",
         "CREATE INDEX IF NOT EXISTS idx_audit_logs_timestamp ON audit_logs(timestamp)",
         "CREATE INDEX IF NOT EXISTS idx_documents_user ON documents(username)",
+        "CREATE INDEX IF NOT EXISTS idx_documents_content_hash ON documents(username, content_hash)",
         "CREATE INDEX IF NOT EXISTS idx_document_chunks_doc ON document_chunks(document_id)",
+        "CREATE INDEX IF NOT EXISTS idx_chunk_embeddings_version ON chunk_embeddings(embedding_version, chunk_id)",
         "CREATE INDEX IF NOT EXISTS idx_code_analysis_user ON code_analysis(username)",
         "CREATE INDEX IF NOT EXISTS idx_code_analysis_created ON code_analysis(created_at)",
         "CREATE INDEX IF NOT EXISTS idx_integrations_user ON integrations(username)",
@@ -263,11 +304,39 @@ def get_all_indexes() -> list[str]:
     ]
 
 
+# Colunas adicionadas após a criação inicial das tabelas. Aplicadas de forma
+# idempotente em bancos já existentes (SQLite não tem ADD COLUMN IF NOT EXISTS).
+_ADDITIVE_COLUMNS: tuple[tuple[str, str, str], ...] = (
+    ("documents", "content_hash", "TEXT DEFAULT ''"),
+    ("documents", "embedding_version", "TEXT DEFAULT ''"),
+)
+
+
+def _apply_additive_columns(conn) -> None:
+    for table, column, definition in _ADDITIVE_COLUMNS:
+        existing = {
+            row[1] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()
+        }
+        if column not in existing:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+
+
 def criar_tabelas() -> None:
     conn = get_connection()
     try:
         for stmt in get_all_tables() + get_all_indexes():
-            conn.execute(stmt)
+            try:
+                conn.execute(stmt)
+            except Exception:
+                # Um índice pode depender de coluna recém-adicionada; as
+                # migrações aditivas rodam antes de reaplicar os índices.
+                if stmt.lstrip().upper().startswith("CREATE INDEX"):
+                    continue
+                raise
+        _apply_additive_columns(conn)
+        for stmt in get_all_indexes():
+            if "idx_documents_content_hash" in stmt or "idx_chunk_embeddings" in stmt:
+                conn.execute(stmt)
         conn.commit()
     finally:
         release_connection(conn)

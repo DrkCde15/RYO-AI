@@ -36,6 +36,25 @@ class Settings(BaseSettings):
     groq_timeout: int = 30
     fallback_provider: str = ""
 
+    # RAG (Fase 1.3)
+    rag_reranker_enabled: bool = True
+    rag_reranker_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+    rag_max_context_chars: int = 4000
+    rag_candidate_k: int = 20
+    rag_rrf_k: int = 60
+
+    # Model Router / resiliência (Fase 1.4)
+    ai_cache_enabled: bool = False
+    ai_cache_ttl_seconds: int = 300
+    ai_cache_max_entries: int = 128
+    ai_retry_base_delay: float = 0.5
+    ai_retry_max_delay: float = 8.0
+    ai_retry_max_attempts: int = 3
+    ai_circuit_failure_threshold: int = 3
+    ai_circuit_recovery_seconds: float = 30.0
+    ai_health_check_ttl_seconds: float = 60.0
+    ai_max_concurrency: int = 8
+
     use_local_models: bool = False
     local_chat_model: str = "Qwen/Qwen3-4B-Instruct"
     local_code_model: str = "Qwen/Qwen2.5-Coder-3B-Instruct"
