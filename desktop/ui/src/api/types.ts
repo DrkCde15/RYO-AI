@@ -28,6 +28,11 @@ export type AgentApprovalRequestEvent = Schema["AgentApprovalRequestEvent"];
 export type AgentStreamDoneEvent = Schema["AgentStreamDoneEvent"];
 export type StreamErrorEvent = Schema["StreamErrorEvent"];
 
+export type SupervisorRequest = Schema["SupervisorRequest"];
+export type SupervisorSubtaskInfo = Schema["SupervisorSubtaskInfo"];
+export type SupervisorStreamStartEvent = Schema["SupervisorStreamStartEvent"];
+export type SupervisorStreamDoneEvent = Schema["SupervisorStreamDoneEvent"];
+
 export interface ChatEventMap {
   start: ChatStreamStartEvent;
   token: ChatStreamTokenEvent;
@@ -39,6 +44,13 @@ export interface AgentEventMap {
   start: AgentStreamStartEvent;
   approval_request: AgentApprovalRequestEvent;
   done: AgentStreamDoneEvent;
+  error: StreamErrorEvent;
+}
+
+export interface SupervisorEventMap {
+  start: SupervisorStreamStartEvent;
+  approval_request: AgentApprovalRequestEvent;
+  done: SupervisorStreamDoneEvent;
   error: StreamErrorEvent;
 }
 

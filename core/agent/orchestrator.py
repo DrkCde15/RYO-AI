@@ -8,21 +8,35 @@ Serviços registrados no container:
 - ``agent_task_manager``: estado das tarefas;
 - ``cancellation_manager``: cancelamento cooperativo;
 - ``tool_permission_policy``: política RBAC das ferramentas;
+- ``shared_memory``/``shared_memory_store``: memória compartilhada isolada;
+- ``checkpoint_manager``: checkpoints do supervisor;
+- ``specialist_registry``: especialistas multiagentes;
 - ``agent_orchestrator``: este módulo.
 """
 
 from __future__ import annotations
 
 import logging
+import threading
 import uuid
-from typing import Any
+from typing import Any, Callable
 
 from core.agent.agent import Agent, AgentState
 from core.agent.cancellation import CancellationManager
+from core.agent.checkpoints import Checkpoint, CheckpointManager
 from core.agent.history import ExecutionHistory
+from core.agent.parallel import DEFAULT_MAX_PARALLEL
 from core.agent.permissions import ToolPermissionPolicy
 from core.agent.registry import ToolRegistry
+from core.agent.shared_memory import SharedMemoryStore
+from core.agent.specialists import SpecialistRegistry
 from core.agent.state import TaskManager, TaskRecord, TaskState
+from core.agent.supervisor import (
+    DEFAULT_MAX_SUBTASKS,
+    DEFAULT_SUBTASK_TIMEOUT_SECONDS,
+    Supervisor,
+    SupervisorResult,
+)
 from core.agent.tool import ToolContext
 from core.events import Event, Events
 from core.module import Module
@@ -38,7 +52,13 @@ class AgentOrchestratorModule(Module):
         self._task_manager: TaskManager | None = None
         self._cancellation: CancellationManager | None = None
         self._permission_policy: ToolPermissionPolicy | None = None
+        self._shared_memory: SharedMemoryStore | None = None
+        self._checkpoints: CheckpointManager | None = None
+        self._specialists: SpecialistRegistry | None = None
         self._last_agent: Agent | None = None
+        self._last_supervisor: Supervisor | None = None
+        self._supervisor_lock = threading.RLock()
+        self._active_supervisors: dict[str, Supervisor] = {}
 
     @property
     def registry(self) -> ToolRegistry:
@@ -61,6 +81,25 @@ class AgentOrchestratorModule(Module):
     def permission_policy(self) -> ToolPermissionPolicy | None:
         return self._permission_policy
 
+    @property
+    def shared_memory(self) -> SharedMemoryStore:
+        assert self._shared_memory is not None
+        return self._shared_memory
+
+    @property
+    def checkpoints(self) -> CheckpointManager:
+        assert self._checkpoints is not None
+        return self._checkpoints
+
+    @property
+    def specialists(self) -> SpecialistRegistry:
+        assert self._specialists is not None
+        return self._specialists
+
+    @property
+    def last_supervisor(self) -> Supervisor | None:
+        return self._last_supervisor
+
     def _resolve_optional(self, name: str) -> Any:
         try:
             return self.container.resolve(name)
@@ -77,6 +116,13 @@ class AgentOrchestratorModule(Module):
         )
         self._cancellation = CancellationManager()
         self._permission_policy = ToolPermissionPolicy()
+        self._shared_memory = SharedMemoryStore(
+            repository=self._resolve_optional("shared_memory_repository")
+        )
+        self._checkpoints = CheckpointManager(
+            repository=self._resolve_optional("checkpoint_repository")
+        )
+        self._specialists = SpecialistRegistry()
 
         self.container.register("tool_registry", self._registry)
         self.container.register("agent_runtime", self)
@@ -84,6 +130,10 @@ class AgentOrchestratorModule(Module):
         self.container.register("agent_task_manager", self._task_manager)
         self.container.register("cancellation_manager", self._cancellation)
         self.container.register("tool_permission_policy", self._permission_policy)
+        self.container.register("shared_memory", self._shared_memory)
+        self.container.register("shared_memory_store", self._shared_memory)
+        self.container.register("checkpoint_manager", self._checkpoints)
+        self.container.register("specialist_registry", self._specialists)
         self.container.register("agent_orchestrator", self)
         self.container.event_bus.subscribe(Events.AGENT_RAN, self._on_agent_event)
         logger.info("Agent Orchestrator initialized")
@@ -212,6 +262,311 @@ class AgentOrchestratorModule(Module):
             steps=agent.steps if agent is not None else 0,
         )
 
+    def _supervisor_event_sink(
+        self, on_event: Callable[[str, dict[str, Any]], None] | None
+    ) -> Callable[[str, dict[str, Any]], None]:
+        def emit(name: str, data: dict[str, Any]) -> None:
+            self._handle_runtime_event(name, data)
+            if on_event is not None:
+                try:
+                    on_event(name, data)
+                except Exception:
+                    logger.debug(
+                        "Falha no callback de evento do supervisor %s",
+                        name,
+                        exc_info=True,
+                    )
+
+        return emit
+
+    def _build_supervisor(
+        self,
+        *,
+        confirm_callback: Any = None,
+        planner: Callable[[str], Any] | None = None,
+        max_parallel: int = DEFAULT_MAX_PARALLEL,
+        max_subtasks: int = DEFAULT_MAX_SUBTASKS,
+        failure_policy: str = "continue",
+        subtask_timeout_seconds: float | None = DEFAULT_SUBTASK_TIMEOUT_SECONDS,
+        on_event: Callable[[str, dict[str, Any]], None] | None = None,
+    ) -> Supervisor:
+        return Supervisor(
+            self.registry,
+            self._get_ai_complete(),
+            specialists=self._specialists,
+            confirm_callback=confirm_callback,
+            history=self._history,
+            task_manager=self._task_manager,
+            cancellation_manager=self._cancellation,
+            permission_policy=self._permission_policy,
+            shared_memory=self._shared_memory,
+            checkpoints=self._checkpoints,
+            max_parallel=max_parallel,
+            max_subtasks=max_subtasks,
+            failure_policy=failure_policy,
+            subtask_timeout_seconds=subtask_timeout_seconds,
+            planner=planner,
+            on_event=self._supervisor_event_sink(on_event),
+        )
+
+    def _register_active_supervisor(
+        self, task_id: str, supervisor: Supervisor
+    ) -> None:
+        with self._supervisor_lock:
+            self._active_supervisors[task_id] = supervisor
+            self._last_supervisor = supervisor
+
+    def _unregister_active_supervisor(
+        self, task_id: str, supervisor: Supervisor
+    ) -> None:
+        with self._supervisor_lock:
+            self._active_supervisors.pop(task_id, None)
+            if supervisor.task_id:
+                self._active_supervisors.pop(supervisor.task_id, None)
+
+    def _publish_supervisor_event(
+        self, result: SupervisorResult, objective: str, username: str
+    ) -> None:
+        try:
+            self.container.event_bus.publish(
+                Event(
+                    name=Events.SUPERVISOR_RAN,
+                    data={
+                        "task_id": result.task_id,
+                        "run_id": result.run_id,
+                        "objective": objective,
+                        "username": username,
+                        "state": result.state,
+                        "subtasks": len(result.subtasks),
+                        "checkpoints": list(result.checkpoints),
+                        "resumed_from": result.resumed_from,
+                        "error": result.error,
+                        "content": result.content,
+                    },
+                )
+            )
+        except Exception:
+            logger.debug("Event bus indisponivel para supervisor.ran", exc_info=True)
+
+    def run_supervisor(
+        self,
+        objective: str,
+        username: str,
+        token: str | None = None,
+        session_id: str | None = None,
+        status: Any = None,
+        confirm_callback: Callable[[str, dict[str, Any]], bool] | None = None,
+        task_id: str | None = None,
+        run_id: str | None = None,
+        *,
+        planner: Callable[[str], Any] | None = None,
+        max_parallel: int = DEFAULT_MAX_PARALLEL,
+        max_subtasks: int = DEFAULT_MAX_SUBTASKS,
+        failure_policy: str = "continue",
+        subtask_timeout_seconds: float | None = DEFAULT_SUBTASK_TIMEOUT_SECONDS,
+        on_event: Callable[[str, dict[str, Any]], None] | None = None,
+    ) -> SupervisorResult:
+        """Executa o supervisor multiagente (DAG, especialistas, checkpoints)."""
+        if not self._ensure_tools_registered():
+            raise RuntimeError(
+                "Nenhuma ferramenta disponível para o supervisor; "
+                "verifique a instalacao das dependencias de ferramentas."
+            )
+
+        supervisor = self._build_supervisor(
+            confirm_callback=confirm_callback,
+            planner=planner,
+            max_parallel=max_parallel,
+            max_subtasks=max_subtasks,
+            failure_policy=failure_policy,
+            subtask_timeout_seconds=subtask_timeout_seconds,
+            on_event=on_event,
+        )
+        ctx = ToolContext(
+            username=username,
+            token=token,
+            session_id=session_id,
+            extra={"status": status},
+            run_id=run_id or str(uuid.uuid4()),
+            task_id=task_id or str(uuid.uuid4()),
+        )
+        self._register_active_supervisor(ctx.task_id, supervisor)
+        try:
+            result = supervisor.run(objective, ctx)
+        finally:
+            self._unregister_active_supervisor(ctx.task_id, supervisor)
+        self._publish_supervisor_event(result, objective, username)
+        return result
+
+    def resume_supervisor(
+        self,
+        checkpoint_id: str,
+        username: str,
+        *,
+        objective: str | None = None,
+        token: str | None = None,
+        session_id: str | None = None,
+        status: Any = None,
+        confirm_callback: Callable[[str, dict[str, Any]], bool] | None = None,
+        task_id: str | None = None,
+        run_id: str | None = None,
+        planner: Callable[[str], Any] | None = None,
+        max_parallel: int = DEFAULT_MAX_PARALLEL,
+        max_subtasks: int = DEFAULT_MAX_SUBTASKS,
+        failure_policy: str = "continue",
+        subtask_timeout_seconds: float | None = DEFAULT_SUBTASK_TIMEOUT_SECONDS,
+        on_event: Callable[[str, dict[str, Any]], None] | None = None,
+    ) -> SupervisorResult:
+        """Retoma um checkpoint do próprio usuário sem repetir subtarefas feitas."""
+        if not self._ensure_tools_registered():
+            raise RuntimeError(
+                "Nenhuma ferramenta disponível para o supervisor; "
+                "verifique a instalacao das dependencias de ferramentas."
+            )
+
+        supervisor = self._build_supervisor(
+            confirm_callback=confirm_callback,
+            planner=planner,
+            max_parallel=max_parallel,
+            max_subtasks=max_subtasks,
+            failure_policy=failure_policy,
+            subtask_timeout_seconds=subtask_timeout_seconds,
+            on_event=on_event,
+        )
+        ctx = ToolContext(
+            username=username,
+            token=token,
+            session_id=session_id,
+            extra={"status": status},
+            run_id=run_id or str(uuid.uuid4()),
+            task_id=task_id or str(uuid.uuid4()),
+        )
+        registered_task_id = ctx.task_id
+        self._register_active_supervisor(registered_task_id, supervisor)
+        try:
+            result = supervisor.resume(checkpoint_id, ctx, objective=objective)
+        finally:
+            self._unregister_active_supervisor(registered_task_id, supervisor)
+        self._publish_supervisor_event(
+            result, result.objective or objective or "", username
+        )
+        return result
+
+    @staticmethod
+    def _supervisor_task_record(
+        result: SupervisorResult, objective: str, username: str
+    ) -> TaskRecord:
+        state_map = {
+            "completed": TaskState.COMPLETED,
+            "failed": TaskState.FAILED,
+            "cancelled": TaskState.CANCELLED,
+        }
+        steps = sum(
+            int(item.get("steps", 0) or 0)
+            for item in result.subtasks
+            if isinstance(item, dict)
+        )
+        return TaskRecord(
+            task_id=result.task_id or str(uuid.uuid4()),
+            username=username,
+            objective=result.objective or objective,
+            state=state_map.get(result.state, TaskState.FAILED),
+            result=result.content,
+            error=result.error,
+            steps=steps,
+            metadata={
+                "kind": "supervisor",
+                "run_id": result.run_id,
+                "checkpoints": list(result.checkpoints),
+                "resumed_from": result.resumed_from,
+            },
+        )
+
+    def _task_for_supervisor_result(
+        self, result: SupervisorResult, objective: str, username: str
+    ) -> TaskRecord:
+        if self._task_manager is not None and result.task_id:
+            task = self._task_manager.get(result.task_id)
+            if task is not None:
+                return task
+        return self._supervisor_task_record(result, objective, username)
+
+    def run_supervisor_task(
+        self,
+        objective: str,
+        username: str,
+        token: str | None = None,
+        session_id: str | None = None,
+        status: Any = None,
+        confirm_callback: Callable[[str, dict[str, Any]], bool] | None = None,
+        *,
+        planner: Callable[[str], Any] | None = None,
+        max_parallel: int = DEFAULT_MAX_PARALLEL,
+        max_subtasks: int = DEFAULT_MAX_SUBTASKS,
+        failure_policy: str = "continue",
+        subtask_timeout_seconds: float | None = DEFAULT_SUBTASK_TIMEOUT_SECONDS,
+        on_event: Callable[[str, dict[str, Any]], None] | None = None,
+    ) -> TaskRecord:
+        result = self.run_supervisor(
+            objective,
+            username,
+            token=token,
+            session_id=session_id,
+            status=status,
+            confirm_callback=confirm_callback,
+            planner=planner,
+            max_parallel=max_parallel,
+            max_subtasks=max_subtasks,
+            failure_policy=failure_policy,
+            subtask_timeout_seconds=subtask_timeout_seconds,
+            on_event=on_event,
+        )
+        return self._task_for_supervisor_result(result, objective, username)
+
+    def resume_supervisor_task(
+        self,
+        checkpoint_id: str,
+        username: str,
+        *,
+        objective: str | None = None,
+        token: str | None = None,
+        session_id: str | None = None,
+        status: Any = None,
+        confirm_callback: Callable[[str, dict[str, Any]], bool] | None = None,
+        planner: Callable[[str], Any] | None = None,
+        max_parallel: int = DEFAULT_MAX_PARALLEL,
+        max_subtasks: int = DEFAULT_MAX_SUBTASKS,
+        failure_policy: str = "continue",
+        subtask_timeout_seconds: float | None = DEFAULT_SUBTASK_TIMEOUT_SECONDS,
+        on_event: Callable[[str, dict[str, Any]], None] | None = None,
+    ) -> TaskRecord:
+        result = self.resume_supervisor(
+            checkpoint_id,
+            username,
+            objective=objective,
+            token=token,
+            session_id=session_id,
+            status=status,
+            confirm_callback=confirm_callback,
+            planner=planner,
+            max_parallel=max_parallel,
+            max_subtasks=max_subtasks,
+            failure_policy=failure_policy,
+            subtask_timeout_seconds=subtask_timeout_seconds,
+            on_event=on_event,
+        )
+        return self._task_for_supervisor_result(
+            result, result.objective or objective or "", username
+        )
+
+    def get_checkpoint(
+        self, checkpoint_id: str, username: str
+    ) -> Checkpoint | None:
+        return self.checkpoints.get(checkpoint_id, username=username)
+
+    def list_checkpoints(self, task_id: str, username: str) -> list[Checkpoint]:
+        return self.checkpoints.list_for_task(task_id, username=username)
+
     def _handle_runtime_event(self, name: str, data: dict[str, Any]) -> None:
         try:
             self.container.event_bus.publish(Event(name=name, data=data))
@@ -227,8 +582,20 @@ class AgentOrchestratorModule(Module):
         cancelled = False
         task = self.get_task(task_id)
         run_id = (task.metadata.get("run_id") if task is not None else "") or task_id
+        active_supervisor: Supervisor | None = None
+        with self._supervisor_lock:
+            for key, candidate in self._active_supervisors.items():
+                if (
+                    key == task_id
+                    or candidate.task_id == task_id
+                    or (run_id and (key == run_id or candidate.run_id == run_id))
+                ):
+                    active_supervisor = candidate
+                    break
+        if active_supervisor is not None:
+            cancelled = active_supervisor.cancel() or cancelled
         if self._cancellation is not None:
-            cancelled = self._cancellation.cancel(run_id)
+            cancelled = self._cancellation.cancel(run_id) or cancelled
         agent = self._last_agent
         if agent is not None and agent.task_id == task_id:
             cancelled = agent.cancel() or cancelled

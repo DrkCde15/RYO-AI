@@ -58,6 +58,8 @@ class AgentRuntime:
         permission_policy: ToolPermissionPolicy | None = None,
         max_steps: int = MAX_STEPS,
         on_event: Callable[[str, dict[str, Any]], None] | None = None,
+        role_instruction: str = "",
+        agent_role: str = "",
     ) -> None:
         self._registry = registry
         self._ai_complete = ai_complete
@@ -74,6 +76,9 @@ class AgentRuntime:
             on_event=self._handle_executor_event,
         )
         self._max_steps = max(1, int(max_steps))
+        self._role_instruction = role_instruction or ""
+        self._agent_role = agent_role or ""
+        self._ctx: ToolContext | None = None
         self._state = AgentState.IDLE
         self._task_id = ""
         self._run_id = ""
@@ -160,11 +165,25 @@ class AgentRuntime:
                 )
             self._task = task
             task.metadata["run_id"] = self._run_id
+            if self._agent_role:
+                task.metadata["agent_role"] = self._agent_role
+            for meta_key in (
+                "subtask_id",
+                "parent_task_id",
+                "parent_run_id",
+            ):
+                if (ctx.extra or {}).get(meta_key):
+                    task.metadata[meta_key] = ctx.extra[meta_key]
             if task.state == TaskState.PENDING:
                 self._task_transition(TaskState.PLANNING)
         if self._cancellation is not None:
             token = self._cancellation.create(self._run_id)
-            if ctx.cancel_event is None:
+            if ctx.cancel_event is not None and ctx.cancel_event is not token:
+                # Herda o cancelamento do supervisor/lote (token pai) para
+                # que ``cancellation_manager.is_cancelled(run_id)`` reflita
+                # também um cancelamento externo ao token registrado.
+                token.add_parent(ctx.cancel_event)
+            else:
                 ctx.cancel_event = token
 
     def _is_cancelled(self, ctx: ToolContext) -> bool:
@@ -188,6 +207,7 @@ class AgentRuntime:
     def run(self, objective: str, ctx: ToolContext) -> str:
         self._objective = objective
         self._username = ctx.username
+        self._ctx = ctx
         self._observations = []
         self._steps = 0
         self._result = ""
@@ -293,9 +313,28 @@ class AgentRuntime:
                 self._task_manager.fail(self._task.task_id, str(exc), steps=self._steps)
             return f"Erro no agente: {exc}"
 
+    def _shared_context(self) -> str:
+        ctx = self._ctx
+        if ctx is None:
+            return ""
+        provider = (ctx.extra or {}).get("shared_context_provider")
+        if not callable(provider):
+            return ""
+        try:
+            value = provider()
+        except Exception:
+            logger.debug("Falha ao ler contexto compartilhado", exc_info=True)
+            return ""
+        return str(value or "")
+
     def _request_plan(self) -> dict[str, Any] | None:
         prompt = build_planner_prompt(
-            self._objective, self._observations, self._registry, self._steps,
+            self._objective,
+            self._observations,
+            self._registry,
+            self._steps,
+            role_instruction=self._role_instruction,
+            shared_context=self._shared_context(),
         )
         try:
             response = self._ai_complete(prompt, username=self._username)
@@ -311,7 +350,12 @@ class AgentRuntime:
     def _summarize(self) -> str:
         if not self._observations:
             return "Objetivo concluido sem observacoes."
-        prompt = build_summary_prompt(self._objective, self._observations)
+        prompt = build_summary_prompt(
+            self._objective,
+            self._observations,
+            role_instruction=self._role_instruction,
+            shared_context=self._shared_context(),
+        )
         try:
             return self._ai_complete(prompt, username=self._username)
         except Exception:
@@ -327,6 +371,7 @@ class AgentRuntime:
             "steps": self._steps,
             "result": self._result,
             "error": self._error,
+            "agent_role": self._agent_role,
             "history_size": len(self._history.list_for_run(self._run_id)) if self._run_id else 0,
             "duration_ms": (time.monotonic() - self._started_at) * 1000.0
             if self._started_at

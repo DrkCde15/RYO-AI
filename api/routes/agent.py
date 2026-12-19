@@ -22,9 +22,11 @@ from api.approvals import broker as approvals_broker
 from api.middleware import require_permission
 from api.schemas import (
     AGENT_SSE_RESPONSE,
+    SUPERVISOR_SSE_RESPONSE,
     AgentRequest,
     ApprovalDecision,
     ApprovalResponse,
+    SupervisorRequest,
     error_responses,
 )
 from api.sse import SSE_HEADERS, format_sse
@@ -88,6 +90,82 @@ def agent_stream(
         yield format_sse("start", {
             "objective": req.objective,
             "session_id": req.session_id,
+        })
+        while True:
+            event, payload = events.get()
+            yield format_sse(event, payload)
+            if event in ("done", "error"):
+                return
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers=SSE_HEADERS,
+    )
+
+
+@router.post(
+    "/supervisor/stream",
+    responses={200: SUPERVISOR_SSE_RESPONSE, **error_responses(401, 403, 422, 503)},
+)
+def supervisor_stream(
+    req: SupervisorRequest,
+    username: str = Depends(require_permission("agent", "execute")),
+):
+    container = _get_container()
+    try:
+        orchestrator = container.resolve("agent_orchestrator")
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Agente indisponível") from exc
+
+    events: queue.Queue = queue.Queue()
+
+    def confirm_tool(tool_name: str, args: dict) -> bool:
+        approval_id = approvals_broker.create(username, tool_name, args)
+        events.put(("approval_request", {
+            "approval_id": approval_id,
+            "tool": tool_name,
+            "args": args,
+            "timeout_seconds": APPROVAL_TIMEOUT_SECONDS,
+        }))
+        return approvals_broker.wait(approval_id, timeout=APPROVAL_TIMEOUT_SECONDS)
+
+    def worker() -> None:
+        try:
+            kwargs = {
+                "session_id": req.session_id,
+                "confirm_callback": confirm_tool,
+                "max_parallel": req.max_parallel,
+                "max_subtasks": req.max_subtasks,
+                "failure_policy": req.failure_policy,
+                "subtask_timeout_seconds": req.subtask_timeout_seconds,
+            }
+            if req.checkpoint_id:
+                result = orchestrator.resume_supervisor(
+                    req.checkpoint_id,
+                    username,
+                    objective=req.objective.strip() or None,
+                    **kwargs,
+                )
+            else:
+                result = orchestrator.run_supervisor(
+                    req.objective.strip(),
+                    username,
+                    **kwargs,
+                )
+            events.put(("done", result.to_dict()))
+        except Exception as exc:
+            logger.exception("Erro na execução do supervisor")
+            events.put(("error", {"detail": str(exc)}))
+
+    def event_generator():
+        threading.Thread(
+            target=worker, name="ryo-supervisor", daemon=True
+        ).start()
+        yield format_sse("start", {
+            "objective": req.objective,
+            "session_id": req.session_id,
+            "checkpoint_id": req.checkpoint_id,
         })
         while True:
             event, payload = events.get()

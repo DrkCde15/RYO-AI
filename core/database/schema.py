@@ -133,6 +133,35 @@ def get_all_tables() -> list[str]:
             transitions_json TEXT DEFAULT '[]'
         )
         """,
+        # --- Memória compartilhada entre subagentes (escopo por usuário/namespace) ---
+        """
+        CREATE TABLE IF NOT EXISTS shared_memory_entries (
+            username TEXT NOT NULL,
+            namespace TEXT NOT NULL,
+            entry_key TEXT NOT NULL,
+            value_json TEXT NOT NULL,
+            version INTEGER NOT NULL DEFAULT 1,
+            author TEXT DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (username, namespace, entry_key)
+        )
+        """,
+        # --- Checkpoints do supervisor multiagente ---
+        """
+        CREATE TABLE IF NOT EXISTS agent_checkpoints (
+            id TEXT PRIMARY KEY,
+            task_id TEXT NOT NULL,
+            run_id TEXT NOT NULL,
+            username TEXT NOT NULL,
+            sequence INTEGER NOT NULL,
+            label TEXT DEFAULT '',
+            state TEXT NOT NULL,
+            objective TEXT DEFAULT '',
+            payload_json TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        )
+        """,
         # --- RBAC: Roles ---
         """
         CREATE TABLE IF NOT EXISTS roles (
@@ -286,6 +315,9 @@ def get_all_indexes() -> list[str]:
         "CREATE INDEX IF NOT EXISTS idx_tool_exec_run ON tool_executions(run_id, step_index)",
         "CREATE INDEX IF NOT EXISTS idx_tool_exec_user ON tool_executions(username, created_at)",
         "CREATE INDEX IF NOT EXISTS idx_tool_exec_idem ON tool_executions(idempotency_key)",
+        "CREATE INDEX IF NOT EXISTS idx_shared_memory_ns ON shared_memory_entries(username, namespace)",
+        "CREATE INDEX IF NOT EXISTS idx_checkpoints_task ON agent_checkpoints(username, task_id, sequence)",
+        "CREATE INDEX IF NOT EXISTS idx_checkpoints_run ON agent_checkpoints(run_id)",
         "CREATE INDEX IF NOT EXISTS idx_user_roles_username ON user_roles(username)",
         "CREATE INDEX IF NOT EXISTS idx_role_permissions_role ON role_permissions(role_id)",
         "CREATE INDEX IF NOT EXISTS idx_audit_logs_user ON audit_logs(username)",

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, Iterable
 
 from core.agent.errors import ToolNotFoundError
 from core.agent.tool import BaseTool, ToolContext, ToolResult, ToolSpec
@@ -45,6 +45,36 @@ class ToolRegistry:
 
     def list_specs(self) -> list[dict[str, Any]]:
         return [t.prompt_description() for t in self._tools.values()]
+
+    def subset(self, names: Iterable[str]) -> "ToolRegistry":
+        """Cria uma visão restrita com as ferramentas existentes em ``names``."""
+        scoped = ToolRegistry()
+        for name in sorted(set(names)):
+            tool = self._tools.get(name)
+            if tool is not None:
+                scoped._tools[name] = tool
+        return scoped
+
+    def matching(self, patterns: Iterable[str]) -> "ToolRegistry":
+        """Cria uma visão restrita por nomes exatos e prefixos ``padrao*``.
+
+        Padrões são a forma de conceder um conjunto mínimo por papel
+        especializado; a visão resultante não expõe nenhuma outra ferramenta,
+        e o ``Executor`` continua aplicando permissões/aprovação/timeout.
+        """
+        selected: set[str] = set()
+        for raw_pattern in patterns:
+            pattern = str(raw_pattern).strip()
+            if not pattern:
+                continue
+            if pattern.endswith("*"):
+                prefix = pattern[:-1]
+                selected.update(
+                    name for name in self._tools if name.startswith(prefix)
+                )
+            elif pattern in self._tools:
+                selected.add(pattern)
+        return self.subset(selected)
 
     def execute(self, name: str, args: dict[str, Any], ctx: ToolContext) -> ToolResult:
         """Execução direta (baixo nível).

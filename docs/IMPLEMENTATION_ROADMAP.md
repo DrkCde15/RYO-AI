@@ -264,12 +264,126 @@ Problemas/pendências conhecidos:
 
 ## Fase 3 — Inteligência Multiagente
 
-| ID | Tarefa | Status |
-|---|---|---|
-| 3.1 | Supervisor | TODO |
-| 3.2 | Code/Research/Data/Automation agents | TODO |
-| 3.3 | Execução paralela controlada | TODO |
-| 3.4 | Memória compartilhada e checkpoints | TODO |
+| ID | Tarefa | Status | Depende de | Evidência |
+|---|---|---|---|---|
+| 3.1 | Supervisor | DONE | Fases 1–2 | `core/agent/supervisor.py` (plano JSON validado, DAG de subtarefas, delegação, resumo final, checkpoints e retomada); `AgentOrchestratorModule.run_supervisor`/`resume_supervisor`; `POST /api/v1/agent/supervisor/stream`; `tests/test_p3_multiagent.py` |
+| 3.2 | Code/Research/Data/Automation agents | DONE | 1.1.1, 3.1 | `core/agent/specialists.py` (`AgentRole`, `SpecialistSpec`, `SpecialistRegistry`, `build_specialist`, `CodeAgent`/`ResearchAgent`/`DataAgent`/`AutomationAgent`); escopo de ferramentas por papel via `ToolRegistry.matching()`; `role_instruction`/`agent_role` no `AgentRuntime` |
+| 3.3 | Execução paralela controlada | DONE | 1.1.2, 1.1.3 | `core/agent/parallel.py` (`ParallelScheduler` com limite rígido de concorrência, dependências DAG, timeout por subtarefa, cancelamento externo/filho, `continue`/`fail_fast`, ordem determinística) |
+| 3.4 | Memória compartilhada e checkpoints | DONE | 3.1, 1.1.2 | `core/agent/shared_memory.py` (isolamento por usuário/namespace, versionamento, limites, snapshot/restore); `core/agent/checkpoints.py` e repositórios SQLite `SharedMemoryRepository`/`CheckpointRepository`; tabelas `shared_memory_entries` e `agent_checkpoints` |
+
+### 3.1 Supervisor e integração no orquestrador
+
+- `Supervisor` descompõe o objetivo em subtarefas por especialista usando
+  planejador JSON validado (`parse_supervisor_plan`): rejeita JSON inválido,
+  IDs duplicados/inválidos, dependências desconhecidas/auto/cíclicas, agentes
+  desconhecidos, objetivos vazios/longos e excesso de subtarefas.
+- Delega cada subtarefa a um `SpecialistAgent` real apoiado no `AgentRuntime`
+  oficial, com metadados de subtarefa (`subtask_id`, `parent_task_id`,
+  `parent_run_id`, `agent_role`) e token de cancelamento filho.
+- Executa o DAG pelo `ParallelScheduler`, persiste resultados concluídos na
+  memória compartilhada (namespace `task:<task_id>`, chave `result:<id>`),
+  salva checkpoints (`plan`, `after:<id>`, `resumed`, `final`) e atualiza a
+  tarefa oficial (`planning` → `executing` → `completed`/`failed`/`cancelled`).
+- `resume(checkpoint_id, ctx)` valida o dono do checkpoint, restaura o snapshot
+  de memória da tarefa e executa apenas subtarefas não concluídas, sem repetir
+  as já concluídas nem chamar novamente o planejador; checkpoints de outro
+  usuário, ausentes ou inválidos falham de forma fechada sem executar nada.
+- `AgentOrchestratorModule` registra `shared_memory`, `shared_memory_store`,
+  `checkpoint_manager`, `specialist_registry` e `agent_orchestrator`; expõe
+  `run_supervisor`/`resume_supervisor`, `run_supervisor_task`/
+  `resume_supervisor_task`, `get_checkpoint`/`list_checkpoints`; propaga
+  `cancel_task` para supervisor ativo/cancellation manager e publica
+  `Events.SUPERVISOR_RAN`.
+- API/SSE: `POST /api/v1/agent/supervisor/stream` com RBAC `agent:execute`,
+  validação Pydantic (`SupervisorRequest`), eventos `start`,
+  `approval_request`, `done` e `error` descritos por
+  `SupervisorStreamEvent`/`SupervisorStreamDoneEvent`/`SupervisorSubtaskInfo`;
+  aprovação de ferramentas sensíveis reutiliza o broker e
+  `POST /api/v1/agent/approvals/{approval_id}`.
+
+### 3.2 Especialistas
+
+- Papéis `code`, `research`, `data` e `automation` são especificações
+  declarativas (`SpecialistSpec`) com instruções próprias e padrões de
+  ferramentas de menor privilégio; o runtime recebe apenas um
+  `ToolRegistry` restrito, então ferramentas fora do escopo não aparecem no
+  prompt nem podem ser executadas.
+- Os especialistas herdam validação JSON Schema, RBAC fail-closed, aprovação
+  explícita para ferramentas sensíveis, timeout, cancelamento, histórico e
+  tarefas persistidas do `AgentRuntime`.
+- `AgentRuntime` injeta instrução de papel e contexto compartilhado (via
+  `shared_context_provider` no `ToolContext`) nos prompts de planejamento e
+  resumo, preservando o comportamento original quando ausentes.
+
+### 3.3 Escalonador paralelo
+
+- `ParallelScheduler` valida IDs/dependências/ciclos antes de executar e
+  limita a concorrência a `max_parallel` (teto rígido `HARD_MAX_PARALLEL=8`).
+- Subtarefas só iniciam após todas as dependências concluírem; dependentes de
+  falha/timeout são marcados `skipped` com motivo.
+- Timeout cancela o token filho e marca `timeout`; cancelamento externo
+  interrompe o lote, propaga tokens e marca pendentes/em execução como
+  `cancelled`.
+- Políticas `continue` (independentes seguem) e `fail_fast` (não inicia novas
+  após falha/timeout); resultados e eventos são consolidados na thread
+  coordenadora em ordem determinística.
+
+### 3.4 Memória compartilhada e checkpoints
+
+- `SharedMemoryStore` isola entradas por usuário e namespace, valida
+  identificadores/limites/JSON, versiona escritas (primeira versão 1,
+  incremento via SQLite), suporta `snapshot`/`restore` atômicos por namespace
+  e formata contexto com limite de caracteres.
+- `CheckpointManager` valida tarefa/run/usuário/estado/payload, numera
+  sequências monotônicas por tarefa, isola leitura/listagem por dono e usa
+  fallback em memória explícito quando o repositório falha.
+- Persistência SQLite adicionada ao schema (`shared_memory_entries`,
+  `agent_checkpoints`) com repositórios registrados no container; reabertura
+  do banco preserva versões, sequências e isolamento entre usuários.
+
+### Evidências da Fase 3
+
+Arquivos criados:
+
+- Agentes: `core/agent/specialists.py`, `core/agent/parallel.py`,
+  `core/agent/shared_memory.py`, `core/agent/checkpoints.py`,
+  `core/agent/supervisor.py`.
+- Repositórios: `core/database/repositories/shared_memory_repository.py`,
+  `core/database/repositories/checkpoint_repository.py`.
+- Testes: `tests/test_p3_multiagent.py`.
+
+Arquivos modificados relevantes:
+
+- `core/agent/{__init__,cancellation,errors,orchestrator,planner,registry,runtime}.py`,
+  `core/database/{schema,module}.py`, `core/events.py`.
+- `api/routes/agent.py`, `api/schemas.py`, `docs/openapi.json`,
+  `desktop/ui/src/api/{types.ts,schema.d.ts}`.
+- `tests/test_p2_openapi_contract.py`.
+
+Testes executados:
+
+- `.venv/bin/python -m pytest tests/test_p3_multiagent.py -q` — **96 passed**.
+- `.venv/bin/python -m pytest tests/test_p2_openapi_contract.py -q` — **8 passed**.
+- `.venv/bin/python scripts/export_openapi.py --check` — contrato em sincronia
+  (45 paths, 74 schemas).
+- `.venv/bin/python -m pytest -q` — **412 passed**.
+- `cd desktop/ui && npm run typecheck && npm run test:run && npm run build && npm run check:api` — ok (4 arquivos, 28 testes; build Vite ok; tipos em sincronia).
+- `cd workers/go && go test ./...` — `ok github.com/ryo-ai/ryo/workers/contracts`.
+
+Problemas/pendências conhecidos:
+
+- A execução paralela é in-process (threads) e os especialistas compartilham o
+  mesmo processo/Model Router; não há execução distribuída entre máquinas.
+- O endpoint SSE do supervisor expõe `start`, `approval_request`, `done` e
+  `error`; eventos intermediários de subtarefa ficam disponíveis no event bus
+  interno e no evento `supervisor.ran`, não como SSE dedicado por subtarefa.
+- Se o repositório SQLite de checkpoints falhar, o `CheckpointManager` usa
+  fallback em memória (perde persistência entre reinícios, mas não quebra a
+  execução).
+- Compilação nativa Tauri/Rust e WebView real continuam não validadas neste
+  ambiente (pendência 2.3.1 permanece `BLOCKED`).
+- ChromaDB/PostgreSQL/pgvector/`sentence-transformers` continuam ausentes no
+  ambiente (pendências da Fase 1 permanecem registradas).
 
 ## Fase 4 — Plataforma Extensível
 
@@ -297,3 +411,9 @@ Problemas/pendências conhecidos:
 | 2026-12-18 | 2 | `cd desktop/ui && npm run check:api` | tipos TS em sincronia |
 | 2026-12-18 | 2 | `cd workers/go && go test ./...` | ok |
 | 2026-12-18 | 2 | `.venv/bin/python -m pytest -q` | 316 passed |
+| 2026-12-19 | 3 | `.venv/bin/python -m pytest tests/test_p3_multiagent.py -q` | 96 passed |
+| 2026-12-19 | 3 | `.venv/bin/python -m pytest tests/test_p2_openapi_contract.py -q` | 8 passed |
+| 2026-12-19 | 3 | `.venv/bin/python scripts/export_openapi.py --check` | em sincronia (45 paths, 74 schemas) |
+| 2026-12-19 | 3 | `cd desktop/ui && npm run typecheck && npm run test:run && npm run build && npm run check:api` | ok (28 testes, build ok, tipos em sincronia) |
+| 2026-12-19 | 3 | `cd workers/go && go test ./...` | ok |
+| 2026-12-19 | 3 | `.venv/bin/python -m pytest -q` | 412 passed |

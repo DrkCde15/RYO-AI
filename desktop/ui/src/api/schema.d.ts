@@ -123,6 +123,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent/supervisor/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Supervisor Stream */
+        post: operations["supervisor_stream_api_v1_agent_supervisor_stream_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent/approvals/{approval_id}": {
         parameters: {
             query?: never;
@@ -1520,6 +1537,163 @@ export interface components {
             /** Detail */
             detail: string;
         };
+        /** SupervisorRequest */
+        SupervisorRequest: {
+            /**
+             * Objective
+             * @default
+             */
+            objective: string;
+            /** Checkpoint Id */
+            checkpoint_id?: string | null;
+            /** Session Id */
+            session_id?: string | null;
+            /**
+             * Max Parallel
+             * @default 4
+             */
+            max_parallel: number;
+            /**
+             * Max Subtasks
+             * @default 8
+             */
+            max_subtasks: number;
+            /**
+             * Failure Policy
+             * @default continue
+             * @enum {string}
+             */
+            failure_policy: "continue" | "fail_fast";
+            /**
+             * Subtask Timeout Seconds
+             * @default 300
+             */
+            subtask_timeout_seconds: number | null;
+        };
+        /** SupervisorStreamDoneEvent */
+        SupervisorStreamDoneEvent: {
+            /** Content */
+            content: string;
+            /** State */
+            state: string;
+            /** Task Id */
+            task_id: string;
+            /** Run Id */
+            run_id: string;
+            /**
+             * Objective
+             * @default
+             */
+            objective: string;
+            /**
+             * Error
+             * @default
+             */
+            error: string;
+            /** Subtasks */
+            subtasks?: components["schemas"]["SupervisorSubtaskInfo"][];
+            /** Checkpoints */
+            checkpoints?: string[];
+            /**
+             * Resumed From
+             * @default null
+             */
+            resumed_from: string | null;
+            /**
+             * Max Parallel
+             * @default 0
+             */
+            max_parallel: number;
+        };
+        /**
+         * SupervisorStreamEvent
+         * @description União dos payloads SSE emitidos por ``POST /agent/supervisor/stream``.
+         *
+         *     Eventos: ``start``, ``approval_request``, ``done`` e ``error``.
+         */
+        SupervisorStreamEvent: components["schemas"]["SupervisorStreamStartEvent"] | components["schemas"]["AgentApprovalRequestEvent"] | components["schemas"]["SupervisorStreamDoneEvent"] | components["schemas"]["StreamErrorEvent"];
+        /** SupervisorStreamStartEvent */
+        SupervisorStreamStartEvent: {
+            /** Objective */
+            objective: string;
+            /**
+             * Session Id
+             * @default null
+             */
+            session_id: string | null;
+            /**
+             * Checkpoint Id
+             * @default null
+             */
+            checkpoint_id: string | null;
+        };
+        /** SupervisorSubtaskInfo */
+        SupervisorSubtaskInfo: {
+            /** Id */
+            id: string;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /**
+             * Objective
+             * @default
+             */
+            objective: string;
+            /**
+             * Agent
+             * @default
+             */
+            agent: string;
+            /** Depends On */
+            depends_on?: string[];
+            /**
+             * Status
+             * @default pending
+             */
+            status: string;
+            /**
+             * Result
+             * @default
+             */
+            result: string;
+            /**
+             * Error
+             * @default
+             */
+            error: string;
+            /**
+             * Task Id
+             * @default
+             */
+            task_id: string;
+            /**
+             * Run Id
+             * @default
+             */
+            run_id: string;
+            /**
+             * Steps
+             * @default 0
+             */
+            steps: number;
+            /**
+             * Duration Ms
+             * @default 0
+             */
+            duration_ms: number;
+            /**
+             * Started At
+             * @default
+             */
+            started_at: string;
+            /**
+             * Finished At
+             * @default
+             */
+            finished_at: string;
+        };
         /** TemplateGenerateRequest */
         TemplateGenerateRequest: {
             /** Template Id */
@@ -1918,6 +2092,66 @@ export interface operations {
                 };
                 content: {
                     "text/event-stream": components["schemas"]["AgentStreamEvent"];
+                };
+            };
+            /** @description Autenticação necessária ou token inválido */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Permissão negada */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Erro de validação de entrada */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorResponse"];
+                };
+            };
+            /** @description Serviço temporariamente indisponível */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    supervisor_stream_api_v1_agent_supervisor_stream_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupervisorRequest"];
+            };
+        };
+        responses: {
+            /** @description Stream SSE do supervisor multiagente com eventos `start`, `approval_request`, `done` e `error`; payloads descritos em SupervisorStreamEvent. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["SupervisorStreamEvent"];
                 };
             };
             /** @description Autenticação necessária ou token inválido */

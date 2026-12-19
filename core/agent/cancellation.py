@@ -1,28 +1,57 @@
-"""Cancelamento cooperativo de execuções do agente."""
+"""Cancelamento cooperativo de execuções do agente.
+
+Tokens podem ser encadeados: um token filho herda o cancelamento de qualquer
+ancestral (inclusive ``threading.Event`` externo), permitindo que o
+cancelamento do supervisor interrompa todos os subagentes em execução.
+"""
 
 from __future__ import annotations
 
 import threading
+from typing import Any
 
-from core.agent.errors import ToolCancelledError
+
+def _is_cancelled_state(source: Any) -> bool:
+    if source is None:
+        return False
+    cancelled = getattr(source, "cancelled", None)
+    if isinstance(cancelled, bool):
+        return cancelled
+    if callable(cancelled):
+        return bool(cancelled())
+    is_set = getattr(source, "is_set", None)
+    if callable(is_set):
+        return bool(is_set())
+    return False
 
 
 class CancellationToken:
-    def __init__(self) -> None:
+    def __init__(self, parent: Any = None) -> None:
         self._event = threading.Event()
+        self._parents: list[Any] = []
+        if parent is not None:
+            self._parents.append(parent)
+
+    def add_parent(self, parent: Any) -> None:
+        if parent is not None and parent is not self and parent not in self._parents:
+            self._parents.append(parent)
 
     def cancel(self) -> None:
         self._event.set()
 
     @property
     def cancelled(self) -> bool:
-        return self._event.is_set()
+        if self._event.is_set():
+            return True
+        return any(_is_cancelled_state(parent) for parent in self._parents)
 
     def is_set(self) -> bool:
-        return self._event.is_set()
+        return self.cancelled
 
     def raise_if_cancelled(self) -> None:
         if self.cancelled:
+            from core.agent.errors import ToolCancelledError
+
             raise ToolCancelledError("Execução cancelada.")
 
 
@@ -33,8 +62,8 @@ class CancellationManager:
         self._lock = threading.Lock()
         self._tokens: dict[str, CancellationToken] = {}
 
-    def create(self, run_id: str) -> CancellationToken:
-        token = CancellationToken()
+    def create(self, run_id: str, parent: Any = None) -> CancellationToken:
+        token = CancellationToken(parent=parent)
         with self._lock:
             self._tokens[run_id] = token
         return token

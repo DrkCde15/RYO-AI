@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, RootModel
+from pydantic import BaseModel, ConfigDict, Field, RootModel, model_validator
 
 # ---------------------------------------------------------------------------
 # Erros e respostas genéricas
@@ -203,6 +203,78 @@ class AgentStreamEvent(
     """
 
 
+class SupervisorRequest(BaseModel):
+    objective: str = ""
+    checkpoint_id: str | None = Field(default=None, max_length=160)
+    session_id: str | None = None
+    max_parallel: int = Field(default=4, ge=1, le=8)
+    max_subtasks: int = Field(default=8, ge=1, le=12)
+    failure_policy: Literal["continue", "fail_fast"] = "continue"
+    subtask_timeout_seconds: float | None = Field(default=300.0, gt=0.0, le=3600.0)
+
+    @model_validator(mode="after")
+    def _validate_goal(self) -> "SupervisorRequest":
+        if not self.objective.strip() and not (
+            self.checkpoint_id and self.checkpoint_id.strip()
+        ):
+            raise ValueError(
+                "objective obrigatorio quando checkpoint_id nao e informado"
+            )
+        if len(self.objective) > 8000:
+            raise ValueError("objective excede o limite de 8000 caracteres")
+        return self
+
+
+class SupervisorSubtaskInfo(BaseModel):
+    id: str
+    title: str = ""
+    objective: str = ""
+    agent: str = ""
+    depends_on: list[str] = Field(default_factory=list)
+    status: str = "pending"
+    result: str = ""
+    error: str = ""
+    task_id: str = ""
+    run_id: str = ""
+    steps: int = 0
+    duration_ms: float = 0.0
+    started_at: str = ""
+    finished_at: str = ""
+
+
+class SupervisorStreamStartEvent(BaseModel):
+    objective: str
+    session_id: str | None = None
+    checkpoint_id: str | None = None
+
+
+class SupervisorStreamDoneEvent(BaseModel):
+    content: str
+    state: str
+    task_id: str
+    run_id: str
+    objective: str = ""
+    error: str = ""
+    subtasks: list[SupervisorSubtaskInfo] = Field(default_factory=list)
+    checkpoints: list[str] = Field(default_factory=list)
+    resumed_from: str | None = None
+    max_parallel: int = 0
+
+
+class SupervisorStreamEvent(
+    RootModel[
+        SupervisorStreamStartEvent
+        | AgentApprovalRequestEvent
+        | SupervisorStreamDoneEvent
+        | StreamErrorEvent
+    ]
+):
+    """União dos payloads SSE emitidos por ``POST /agent/supervisor/stream``.
+
+    Eventos: ``start``, ``approval_request``, ``done`` e ``error``.
+    """
+
+
 SSE_EVENT_MODELS: tuple[type[BaseModel], ...] = (
     ChatStreamStartEvent,
     ChatStreamTokenEvent,
@@ -210,9 +282,13 @@ SSE_EVENT_MODELS: tuple[type[BaseModel], ...] = (
     AgentStreamStartEvent,
     AgentApprovalRequestEvent,
     AgentStreamDoneEvent,
+    SupervisorStreamStartEvent,
+    SupervisorSubtaskInfo,
+    SupervisorStreamDoneEvent,
     StreamErrorEvent,
     ChatStreamEvent,
     AgentStreamEvent,
+    SupervisorStreamEvent,
 )
 
 # Aliases públicos usados nas anotações ``responses=`` das rotas.
@@ -235,6 +311,18 @@ AGENT_SSE_RESPONSE: dict[str, Any] = {
     "content": {
         "text/event-stream": {
             "schema": {"$ref": "#/components/schemas/AgentStreamEvent"}
+        }
+    },
+}
+SUPERVISOR_SSE_RESPONSE: dict[str, Any] = {
+    "description": (
+        "Stream SSE do supervisor multiagente com eventos `start`, "
+        "`approval_request`, `done` e `error`; payloads descritos em "
+        "SupervisorStreamEvent."
+    ),
+    "content": {
+        "text/event-stream": {
+            "schema": {"$ref": "#/components/schemas/SupervisorStreamEvent"}
         }
     },
 }

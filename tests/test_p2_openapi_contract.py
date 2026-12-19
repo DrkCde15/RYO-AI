@@ -28,6 +28,7 @@ EXPECTED_PATHS = {
     "/api/v1/auth/me",
     "/api/v1/chat/stream",
     "/api/v1/agent/stream",
+    "/api/v1/agent/supervisor/stream",
     "/api/v1/agent/approvals/{approval_id}",
     "/api/v1/permissions/roles",
     "/api/v1/rag/upload",
@@ -149,10 +150,16 @@ def test_sse_routes_use_dedicated_event_stream_contract():
 
     chat = paths["/api/v1/chat/stream"]["post"]
     agent = paths["/api/v1/agent/stream"]["post"]
+    supervisor = paths["/api/v1/agent/supervisor/stream"]["post"]
 
     for operation, expected_ref, request_ref in (
         (chat, "#/components/schemas/ChatStreamEvent", "#/components/schemas/ChatRequest"),
         (agent, "#/components/schemas/AgentStreamEvent", "#/components/schemas/AgentRequest"),
+        (
+            supervisor,
+            "#/components/schemas/SupervisorStreamEvent",
+            "#/components/schemas/SupervisorRequest",
+        ),
     ):
         success = operation["responses"]["200"]
         assert list(success["content"]) == ["text/event-stream"]
@@ -181,6 +188,12 @@ def test_sse_routes_use_dedicated_event_stream_contract():
         "AgentStreamDoneEvent",
         "StreamErrorEvent",
     ]
+    assert union_members("SupervisorStreamEvent") == [
+        "SupervisorStreamStartEvent",
+        "AgentApprovalRequestEvent",
+        "SupervisorStreamDoneEvent",
+        "StreamErrorEvent",
+    ]
 
     expected_fields = {
         "ChatStreamStartEvent": {"conversation_id", "provider", "model"},
@@ -194,10 +207,28 @@ def test_sse_routes_use_dedicated_event_stream_contract():
             "timeout_seconds",
         },
         "AgentStreamDoneEvent": {"content"},
+        "SupervisorStreamStartEvent": {"objective"},
+        "SupervisorStreamDoneEvent": {
+            "content",
+            "state",
+            "task_id",
+            "run_id",
+        },
+        "SupervisorSubtaskInfo": {"id"},
         "StreamErrorEvent": {"detail"},
     }
     for model, required in expected_fields.items():
         assert set(components[model]["required"]) == required, model
+    assert set(components["SupervisorRequest"]["properties"]) == {
+        "objective",
+        "checkpoint_id",
+        "session_id",
+        "max_parallel",
+        "max_subtasks",
+        "failure_policy",
+        "subtask_timeout_seconds",
+    }
+    assert not components["SupervisorRequest"].get("required")
 
 
 def test_approval_and_auth_contract_models():
@@ -246,9 +277,13 @@ def test_generated_typescript_types_are_up_to_date():
     source = SCHEMA_TS.read_text(encoding="utf-8")
     assert "ChatStreamEvent:" in source
     assert "AgentStreamEvent:" in source
+    assert "SupervisorStreamEvent:" in source
+    assert "SupervisorRequest:" in source
+    assert "SupervisorSubtaskInfo:" in source
     assert "ChatRequest:" in source
     assert "AgentApprovalRequestEvent:" in source
     assert '"/api/v1/agent/approvals/{approval_id}":' in source
+    assert '"/api/v1/agent/supervisor/stream":' in source
     assert "HTTPValidationError" not in source
 
     # O cliente da UI deve consumir os tipos gerados, não cópias manuais.
@@ -261,6 +296,10 @@ def test_generated_typescript_types_are_up_to_date():
         "AgentRequest",
         "ChatStreamStartEvent",
         "AgentApprovalRequestEvent",
+        "SupervisorRequest",
+        "SupervisorSubtaskInfo",
+        "SupervisorStreamStartEvent",
+        "SupervisorStreamDoneEvent",
     ):
         assert f'Schema["{name}"]' in api_types
 

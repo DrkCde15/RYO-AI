@@ -55,6 +55,11 @@ Container
 - Pede **confirmação** antes de ações sensíveis
 - Registra tarefas no banco
 
+### 🤝 Inteligência Multiagente
+- Supervisor decompõe objetivos em subtarefas (Code, Research, Data e Automation) com DAG e execução paralela controlada
+- Memória compartilhada isolada por usuário/namespace, checkpoints persistentes e retomada sem repetir subtarefas concluídas
+- SSE do supervisor em `/api/v1/agent/supervisor/stream`, reutilizando as mesmas aprovações de ferramentas sensíveis do agente
+
 ### 📄 RAG — Base de Conhecimento
 - Upload de **PDF, DOCX, PPTX, TXT, MD**
 - Indexação vetorial via **ChromaDB**
@@ -512,6 +517,7 @@ C:/
 | `GET` | `/api/v1/github/repos` | Listar repositórios |
 | `POST` | `/api/v1/gitlab/configure` | Salvar token GitLab |
 | `GET` | `/api/v1/gitlab/projects` | Listar projetos |
+| `POST` | `/api/v1/agent/supervisor/stream` | Supervisor multiagente via SSE (subtarefas, aprovações e retomada) |
 | `GET` | `/health` | Health check |
 
 ---

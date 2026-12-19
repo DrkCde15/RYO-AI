@@ -65,6 +65,12 @@ class DatabaseModule(Module):
         from core.database.repositories.tool_execution_repository import (
             ToolExecutionRepository,
         )
+        from core.database.repositories.shared_memory_repository import (
+            SharedMemoryRepository,
+        )
+        from core.database.repositories.checkpoint_repository import (
+            CheckpointRepository,
+        )
         from core.database.repositories.document_repository import (
             DocumentRepository, DocumentChunkRepository,
             CodeAnalysisRepository, IntegrationRepository,
@@ -85,6 +91,8 @@ class DatabaseModule(Module):
             "integration_repository": IntegrationRepository,
             "agent_task_repository": AgentTaskRepository,
             "tool_execution_repository": ToolExecutionRepository,
+            "shared_memory_repository": SharedMemoryRepository,
+            "checkpoint_repository": CheckpointRepository,
         }
         for name, cls in regs.items():
             self.container.register(name, cls())

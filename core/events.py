@@ -98,6 +98,7 @@ class Events:
     USER_LOGOUT = "user.logout"
     TOOL_EXECUTED = "tool.executed"
     AGENT_RAN = "agent.ran"
+    SUPERVISOR_RAN = "supervisor.ran"
     AI_REQUEST = "ai.request"
     AI_RESPONSE = "ai.response"
     DOCUMENT_GENERATED = "document.generated"

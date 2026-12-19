@@ -14,7 +14,7 @@ MAX_STEPS = 5
 PLANNER_TEMPLATE = """Voce e o RYO, um planejador de agentes.
 
 Objetivo: {objective}
-
+{role_section}{shared_context_section}
 Ferramentas disponiveis:
 {tools}
 
@@ -40,7 +40,7 @@ Formato:
 }}"""
 
 SUMMARY_TEMPLATE = """Com base nas observacoes a seguir, gere um resumo do que foi realizado.
-
+{role_section}{shared_context_section}
 Objetivo original: {objective}
 
 Observacoes:
@@ -49,16 +49,50 @@ Observacoes:
 Resumo:"""
 
 
-def build_planner_prompt(objective: str, observations: list[str],
-                         registry: ToolRegistry, step: int) -> str:
+def _optional_sections(
+    role_instruction: str, shared_context: str
+) -> tuple[str, str]:
+    role_section = ""
+    if role_instruction and role_instruction.strip():
+        role_section = f"\nPapel especializado:\n{role_instruction.strip()}\n"
+    context_section = ""
+    if shared_context and shared_context.strip():
+        context_section = (
+            "\nMemoria compartilhada da equipe:\n"
+            f"{shared_context.strip()}\n"
+        )
+    return role_section, context_section
+
+
+def build_planner_prompt(
+    objective: str,
+    observations: list[str],
+    registry: ToolRegistry,
+    step: int,
+    *,
+    role_instruction: str = "",
+    shared_context: str = "",
+) -> str:
     tools_json = json.dumps(registry.list_specs(), ensure_ascii=False, indent=2)
     obs_text = "\n".join(observations) if observations else "Nenhuma observacao ainda."
-    done_instruction = "Se " + ", ".join(f'"{s}"' for s in _detect_completion_triggers(objective)) + " forem concluidas, use done=true." if step > 0 else ""
+    done_instruction = (
+        "Se "
+        + ", ".join(f'"{s}"' for s in _detect_completion_triggers(objective))
+        + " forem concluidas, use done=true."
+        if step > 0
+        else ""
+    )
+    role_section, context_section = _optional_sections(
+        role_instruction, shared_context
+    )
     return PLANNER_TEMPLATE.format(
         objective=objective,
         tools=tools_json,
         observations=obs_text,
-        done_instruction=done_instruction or "Nao marque done=true ate que o objetivo seja cumprido.",
+        done_instruction=done_instruction
+        or "Nao marque done=true ate que o objetivo seja cumprido.",
+        role_section=role_section,
+        shared_context_section=context_section,
     )
 
 
@@ -66,7 +100,11 @@ def _detect_completion_triggers(objective: str) -> list[str]:
     triggers = []
     for kw in [" e ", ",", "depois", "entao", "em seguida"]:
         if kw in objective.lower():
-            parts = [p.strip() for p in re.split(rf"\b{kw}\b", objective, flags=re.IGNORECASE) if p.strip()]
+            parts = [
+                p.strip()
+                for p in re.split(rf"\b{kw}\b", objective, flags=re.IGNORECASE)
+                if p.strip()
+            ]
             triggers.extend(parts)
     return triggers[:5]
 
@@ -98,6 +136,20 @@ def validate_plan(plan: dict[str, Any], registry: ToolRegistry) -> str | None:
     return None
 
 
-def build_summary_prompt(objective: str, observations: list[str]) -> str:
+def build_summary_prompt(
+    objective: str,
+    observations: list[str],
+    *,
+    role_instruction: str = "",
+    shared_context: str = "",
+) -> str:
     obs_text = "\n".join(observations)
-    return SUMMARY_TEMPLATE.format(objective=objective, observations=obs_text)
+    role_section, context_section = _optional_sections(
+        role_instruction, shared_context
+    )
+    return SUMMARY_TEMPLATE.format(
+        objective=objective,
+        observations=obs_text,
+        role_section=role_section,
+        shared_context_section=context_section,
+    )

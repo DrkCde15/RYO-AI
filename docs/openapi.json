@@ -402,6 +402,82 @@
         ]
       }
     },
+    "/api/v1/agent/supervisor/stream": {
+      "post": {
+        "tags": [
+          "Agente Autônomo"
+        ],
+        "summary": "Supervisor Stream",
+        "operationId": "supervisor_stream_api_v1_agent_supervisor_stream_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupervisorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Stream SSE do supervisor multiagente com eventos `start`, `approval_request`, `done` e `error`; payloads descritos em SupervisorStreamEvent.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupervisorStreamEvent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticação necessária ou token inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permissão negada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Erro de validação de entrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Serviço temporariamente indisponível",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/agent/approvals/{approval_id}": {
       "post": {
         "tags": [
@@ -5240,6 +5316,281 @@
           "detail"
         ],
         "title": "StreamErrorEvent",
+        "type": "object"
+      },
+      "SupervisorRequest": {
+        "properties": {
+          "objective": {
+            "type": "string",
+            "title": "Objective",
+            "default": ""
+          },
+          "checkpoint_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkpoint Id"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          },
+          "max_parallel": {
+            "type": "integer",
+            "maximum": 8.0,
+            "minimum": 1.0,
+            "title": "Max Parallel",
+            "default": 4
+          },
+          "max_subtasks": {
+            "type": "integer",
+            "maximum": 12.0,
+            "minimum": 1.0,
+            "title": "Max Subtasks",
+            "default": 8
+          },
+          "failure_policy": {
+            "type": "string",
+            "enum": [
+              "continue",
+              "fail_fast"
+            ],
+            "title": "Failure Policy",
+            "default": "continue"
+          },
+          "subtask_timeout_seconds": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 3600.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtask Timeout Seconds",
+            "default": 300.0
+          }
+        },
+        "type": "object",
+        "title": "SupervisorRequest"
+      },
+      "SupervisorStreamDoneEvent": {
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "objective": {
+            "default": "",
+            "title": "Objective",
+            "type": "string"
+          },
+          "error": {
+            "default": "",
+            "title": "Error",
+            "type": "string"
+          },
+          "subtasks": {
+            "items": {
+              "$ref": "#/components/schemas/SupervisorSubtaskInfo"
+            },
+            "title": "Subtasks",
+            "type": "array"
+          },
+          "checkpoints": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Checkpoints",
+            "type": "array"
+          },
+          "resumed_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Resumed From"
+          },
+          "max_parallel": {
+            "default": 0,
+            "title": "Max Parallel",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "content",
+          "state",
+          "task_id",
+          "run_id"
+        ],
+        "title": "SupervisorStreamDoneEvent",
+        "type": "object"
+      },
+      "SupervisorStreamEvent": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/SupervisorStreamStartEvent"
+          },
+          {
+            "$ref": "#/components/schemas/AgentApprovalRequestEvent"
+          },
+          {
+            "$ref": "#/components/schemas/SupervisorStreamDoneEvent"
+          },
+          {
+            "$ref": "#/components/schemas/StreamErrorEvent"
+          }
+        ],
+        "description": "União dos payloads SSE emitidos por ``POST /agent/supervisor/stream``.\n\nEventos: ``start``, ``approval_request``, ``done`` e ``error``.",
+        "title": "SupervisorStreamEvent"
+      },
+      "SupervisorStreamStartEvent": {
+        "properties": {
+          "objective": {
+            "title": "Objective",
+            "type": "string"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Session Id"
+          },
+          "checkpoint_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Checkpoint Id"
+          }
+        },
+        "required": [
+          "objective"
+        ],
+        "title": "SupervisorStreamStartEvent",
+        "type": "object"
+      },
+      "SupervisorSubtaskInfo": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "default": "",
+            "title": "Title",
+            "type": "string"
+          },
+          "objective": {
+            "default": "",
+            "title": "Objective",
+            "type": "string"
+          },
+          "agent": {
+            "default": "",
+            "title": "Agent",
+            "type": "string"
+          },
+          "depends_on": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Depends On",
+            "type": "array"
+          },
+          "status": {
+            "default": "pending",
+            "title": "Status",
+            "type": "string"
+          },
+          "result": {
+            "default": "",
+            "title": "Result",
+            "type": "string"
+          },
+          "error": {
+            "default": "",
+            "title": "Error",
+            "type": "string"
+          },
+          "task_id": {
+            "default": "",
+            "title": "Task Id",
+            "type": "string"
+          },
+          "run_id": {
+            "default": "",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "steps": {
+            "default": 0,
+            "title": "Steps",
+            "type": "integer"
+          },
+          "duration_ms": {
+            "default": 0.0,
+            "title": "Duration Ms",
+            "type": "number"
+          },
+          "started_at": {
+            "default": "",
+            "title": "Started At",
+            "type": "string"
+          },
+          "finished_at": {
+            "default": "",
+            "title": "Finished At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "SupervisorSubtaskInfo",
         "type": "object"
       },
       "TemplateGenerateRequest": {
