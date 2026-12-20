@@ -1,0 +1,29 @@
+{
+  "name": "ryo-ai",
+  "version": "1.0.0",
+  "description": "RYO AI — Desktop AI Assistant (Tauri + Rust + Python sidecar)",
+  "bin": {
+    "ryo": "./ryo",
+    "ryo-ai": "./ryo-ai"
+  },
+  "scripts": {
+    "postinstall": "node scripts/postinstall.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/DrkCde15/RYO-AI.git"
+  },
+  "keywords": [
+    "ai",
+    "assistant",
+    "desktop",
+    "tauri",
+    "rust",
+    "python",
+    "agent"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  }
+}
