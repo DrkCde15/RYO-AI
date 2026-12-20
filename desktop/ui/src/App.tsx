@@ -13,13 +13,14 @@ import { CommandPalette, type CommandItem } from "./components/CommandPalette";
 import { Composer } from "./components/Composer";
 import { MarketplaceView } from "./components/MarketplaceView";
 import { MessageList } from "./components/MessageList";
+import { ApprovalModal } from "./components/ApprovalModal";
 import { ObservabilityView } from "./components/ObservabilityView";
 import { SchedulerView } from "./components/SchedulerView";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { Sidebar } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
 import { WorkflowBuilderView } from "./components/WorkflowBuilderView";
-import { confirmTool, fetchBackendInfo, getTauriInvoke } from "./desktop/bridge";
+import { fetchBackendInfo, getTauriInvoke } from "./desktop/bridge";
 import { WORKSPACES } from "./navigation";
 import type {
   AuthPhase,
@@ -69,6 +70,12 @@ export function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [approval, setApproval] = useState<{
+    tool: string;
+    args: Record<string, unknown>;
+    approvalId: string;
+    timeoutSeconds?: number | null;
+  } | null>(null);
 
   const clientRef = useRef<ApiClient | null>(null);
   const invokeRef = useRef<
@@ -302,6 +309,28 @@ export function App() {
     await handleBrowserLogin(user, password);
   }
 
+  function handleConfirmApproval() {
+    const resolve =
+      (window as unknown as { __ryoApprovalResolve?: (v: boolean) => void })
+        .__ryoApprovalResolve;
+    if (resolve) {
+      resolve(true);
+      (window as unknown as { __ryoApprovalResolve?: (v: boolean) => void }).__ryoApprovalResolve = undefined;
+    }
+    setApproval(null);
+  }
+
+  function handleCancelApproval() {
+    const resolve =
+      (window as unknown as { __ryoApprovalResolve?: (v: boolean) => void })
+        .__ryoApprovalResolve;
+    if (resolve) {
+      resolve(false);
+      (window as unknown as { __ryoApprovalResolve?: (v: boolean) => void }).__ryoApprovalResolve = undefined;
+    }
+    setApproval(null);
+  }
+
   function setMode(next: Mode) {
     // Troca de modo é bloqueada durante um stream em andamento (como na UI
     // original); o usuário precisa parar antes de alternar Chat/Agente.
@@ -384,12 +413,16 @@ export function App() {
           content: `Aguardando aprovação para "${data.tool}"…`,
         }));
 
-        let approved = false;
-        try {
-          approved = await confirmTool(data.tool, data.args, invokeRef.current);
-        } catch (err) {
-          console.error(err);
-        }
+        const approved = await new Promise<boolean>((resolve) => {
+          setApproval({
+            tool: data.tool,
+            args: data.args as Record<string, unknown>,
+            approvalId: data.approval_id,
+            timeoutSeconds: data.timeout_seconds ?? null,
+          });
+          // O modal resolve a promise via callbacks abaixo
+          (window as unknown as { __ryoApprovalResolve?: (v: boolean) => void }).__ryoApprovalResolve = resolve;
+        });
 
         appendMessage(
           createMessage(
@@ -610,6 +643,7 @@ export function App() {
               messages={messages}
               username={username}
               containerRef={messagesContainerRef}
+              busy={busy}
             />
             <Composer
               value={input}
@@ -644,6 +678,16 @@ export function App() {
         onThemeChange={setTheme}
         onClose={() => setSettingsOpen(false)}
       />
+      {approval && (
+        <ApprovalModal
+          open={true}
+          tool={approval.tool}
+          args={approval.args}
+          timeoutSeconds={approval.timeoutSeconds}
+          onConfirm={handleConfirmApproval}
+          onCancel={handleCancelApproval}
+        />
+      )}
     </div>
   );
 }

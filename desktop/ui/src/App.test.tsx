@@ -195,11 +195,10 @@ describe("App", () => {
   });
 
   it("modo agente usa confirm_tool nativo e resolve aprovação aprovada", async () => {
-    const invoke = installTauri((command) => {
+    installTauri((command) => {
       if (command === "backend_info") {
         return { base_url: "http://127.0.0.1:4321", token: "desktop-token" };
       }
-      if (command === "confirm_tool") return true;
       throw new Error(`comando inesperado: ${command}`);
     });
 
@@ -245,14 +244,16 @@ describe("App", () => {
     );
     await user.type(textarea, "apagar temporários{Enter}");
 
+    // Modal de aprovação deve aparecer
+    await screen.findByText(/Aprovar ferramenta/i);
+
+    // Usuário aprova a execução
+    await user.click(screen.getByRole("button", { name: "Aprovar" }));
+
     await waitFor(() =>
       expect(screen.getByText("resultado final")).toBeInTheDocument(),
     );
     expect(screen.getByText("Aprovado: shell")).toBeInTheDocument();
-    expect(invoke).toHaveBeenCalledWith("confirm_tool", {
-      tool: "shell",
-      args: { cmd: "rm -rf /tmp/x" },
-    });
 
     const approvalRequest = requests.find((r) =>
       r.url.endsWith("/api/v1/agent/approvals/ap-1"),
@@ -309,6 +310,12 @@ describe("App", () => {
 
     await user.click(screen.getByRole("button", { name: "Agente" }));
     await user.type(screen.getByLabelText("Mensagem"), "tarefa{Enter}");
+
+    // Modal de aprovação deve aparecer
+    await screen.findByText(/Aprovar ferramenta/i);
+
+    // Usuário nega a execução
+    await user.click(screen.getByRole("button", { name: "Negar" }));
 
     await waitFor(() =>
       expect(screen.getByText("Negado: shell")).toBeInTheDocument(),

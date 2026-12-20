@@ -61,3 +61,42 @@ html[data-theme="light"] {
   background-image: radial-gradient(var(--color-ryo-border) 1px, transparent 1px);
   background-size: 20px 20px;
 }
+
+@layer utilities {
+  .animate-bounce {
+    animation: bounce 1.4s infinite ease-in-out both;
+  }
+
+  .animate-slide-in {
+    animation: slideIn 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  @keyframes bounce {
+    0%, 100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-4px);
+    }
+  }
+
+  @keyframes slideIn {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-bounce,
+  .animate-slide-in,
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

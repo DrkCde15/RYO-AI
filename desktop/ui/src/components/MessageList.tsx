@@ -1,23 +1,19 @@
 import type { RefObject } from "react";
 import type { Message } from "../types";
+import { MessageBubble } from "./MessageBubble";
 
 interface MessageListProps {
   messages: Message[];
   username: string;
   containerRef: RefObject<HTMLElement | null>;
+  busy: boolean;
 }
-
-const ROLE_STYLES: Record<Message["role"], string> = {
-  user: "self-end border border-ryo-border-strong bg-ryo-user",
-  assistant: "self-start border border-ryo-border bg-ryo-elevated",
-  system: "self-center px-2.5 py-1 text-xs text-ryo-muted",
-  error: "self-start border border-red-800 bg-[#2a1215] text-red-200",
-};
 
 export function MessageList({
   messages,
   username,
   containerRef,
+  busy,
 }: MessageListProps) {
   return (
     <main
@@ -57,18 +53,12 @@ export function MessageList({
       )}
 
       {messages.map((msg) => (
-        <div
+        <MessageBubble
           key={msg.id}
-          data-role={msg.role}
-          className={`max-w-[82%] whitespace-pre-wrap break-words rounded-xl px-4 py-3 text-[0.92rem] leading-relaxed ${ROLE_STYLES[msg.role]}`}
-        >
-          {(msg.role === "assistant" || msg.role === "user") && (
-            <div className="mb-1 text-[0.7rem] uppercase tracking-wider text-ryo-muted">
-              {msg.role === "assistant" ? "RYO" : username || "Você"}
-            </div>
-          )}
-          <div>{msg.content}</div>
-        </div>
+          msg={msg}
+          username={username}
+          busy={busy && msg.role === "assistant"}
+        />
       ))}
     </main>
   );

@@ -524,12 +524,15 @@ Problemas/pendências conhecidos:
 | 5.3 | CORS explícito para WebView Tauri e Vite dev | DONE | 5.1 | `api/server.py`: regex restrita para `tauri://localhost`, `*.tauri.localhost` e `localhost:5173`/`127.0.0.1:5173` somada a `RYO_CORS_ORIGINS`; `tests/test_desktop_api.py::test_cors_aceita_origens_do_tauri_e_vite_dev` |
 | 5.4 | UX inspirada no OpenCode | DONE | 2.1 | Sidebar de áreas, paleta `Ctrl/⌘ K`, comandos slash no composer, atalhos de teclado, preferências, busca de comandos e temas claro/escuro; `desktop/ui/src/components/{Sidebar,CommandPalette,SettingsDialog,icons}.tsx`, `navigation.ts`, `slashCommands.ts`, `App.commands.test.tsx` |
 | 5.5 | Validação nativa em modo dev | DONE | 5.1, 2.3.1 | `./ryo-ai` compilou `ryo-desktop` e abriu WebView + sidecar em porta dinâmica; `OPTIONS`/`GET /api/v1/auth/me` e catálogo de plugins responderam 200 via CORS |
+| 5.6 | Visual de conversa como agente de IA | DONE | 5.1 | `MessageBubble` com avatar e timestamp, `TypingIndicator` com animação de digitação, `ApprovalModal` para aprovação visível de tool-calls; animações `slideIn`/`bounce` e `prefers-reduced-motion`; `desktop/ui/src/components/{MessageBubble,TypingIndicator,ApprovalModal}.tsx` |
+| 5.7 | Acessibilidade e micro-interações | DONE | 5.1 | Contraste do placeholder, foco automático na paleta de comandos, `aria-label` em mensagens, suporte a `prefers-reduced-motion`; `styles.css` atualizado com camada `@layer utilities` |
 
 ### Evidências da Fase 5
 
 Arquivos criados:
 
 - `desktop/ui/src/components/{Sidebar,CommandPalette,SettingsDialog,icons}.tsx`
+- `desktop/ui/src/components/{MessageBubble,TypingIndicator,ApprovalModal}.tsx`
 - `desktop/ui/src/{navigation,slashCommands}.ts`
 - `desktop/ui/src/App.commands.test.tsx`
 - `desktop/src-tauri/Cargo.lock` (lockfile do app Tauri)
@@ -540,7 +543,7 @@ Arquivos modificados relevantes:
 - `api/server.py`, `tests/test_desktop_api.py`, `.env.example`
 - `desktop/ui/src/App.tsx`, `desktop/ui/src/styles.css`, `desktop/ui/src/main.tsx`,
   `desktop/ui/src/types.ts`,
-  `desktop/ui/src/components/{TopBar,Composer,MessageList}.tsx`
+  `desktop/ui/src/components/{TopBar,Composer,MessageList,MessageBubble,TypingIndicator,ApprovalModal}.tsx`
 - `README.md`, `desktop/README.md`
 
 Testes executados:
