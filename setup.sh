@@ -37,6 +37,17 @@ else
 fi
 
 echo
+echo "==> Instalando comandos ryo e ryo-ai em ~/.local/bin"
+mkdir -p "$HOME/.local/bin"
+ln -sf "$(pwd)/ryo" "$HOME/.local/bin/ryo"
+ln -sf "$(pwd)/ryo-ai" "$HOME/.local/bin/ryo-ai"
+case ":$PATH:" in
+  *":$HOME/.local/bin:"*) ;;
+  *) echo "AVISO: adicione ~/.local/bin ao PATH para usar os comandos globalmente." ;;
+esac
+
+echo
 echo "Pronto. Ative o ambiente com:  source .venv/bin/activate"
-echo "Execute:  ./run.sh cli | ./run.sh api | ./run.sh web | ./run.sh mcp"
-echo "Testes:   python -m pytest tests/ -v"
+echo "Comandos:  ryo (CLI) | ryo-ai (interface desktop)"
+echo "Ou:        ./run.sh cli | ./run.sh api | ./run.sh web | ./run.sh mcp"
+echo "Testes:    python -m pytest tests/ -v"

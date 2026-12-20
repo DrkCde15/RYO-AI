@@ -61,8 +61,8 @@ gpu = ["bitsandbytes"]
 test = ["pytest", "pytest-cov", "httpx"]
 
 [project.scripts]
-ryo = "main:main"
-ryo-ai = "main:main"
+ryo = "launcher:cli"
+ryo-ai = "launcher:desktop"
 ryo-api = "api.server:start_server"
 ryo-mcp = "mcps.server:main"
 
@@ -72,7 +72,7 @@ python_files = ["test_*.py"]
 python_functions = ["test_*"]
 
 [tool.setuptools]
-py-modules = ["agent", "ai_service", "cli_design", "intent_manager", "main", "memory", "streamlit_app", "tools"]
+py-modules = ["agent", "ai_service", "cli_design", "intent_manager", "launcher", "main", "memory", "streamlit_app", "tools"]
 
 [tool.setuptools.packages.find]
 where = ["."]

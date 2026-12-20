@@ -21,5 +21,6 @@ if not exist .env (
 
 echo.
 echo Pronto. Ative com:  .venv\Scripts\activate
-echo Execute:  run.bat cli ^| run.bat api ^| run.bat web ^| run.bat mcp
-echo Testes:   python -m pytest tests\ -v
+echo Comandos:  ryo.cmd (CLI^) ^| ryo-ai.cmd (interface desktop^)
+echo Ou:        run.bat cli ^| run.bat api ^| run.bat web ^| run.bat mcp
+echo Testes:    python -m pytest tests\ -v

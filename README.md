@@ -132,10 +132,17 @@ Container
 .\setup.bat
 ```
 
-Depois use os atalhos:
+Depois use os comandos:
 
 ```bash
-./run.sh cli     # ou: .\run.bat cli
+ryo              # inicia o agente no terminal (CLI)
+ryo-ai           # inicia a interface desktop (Tauri ou navegador)
+```
+
+O `setup.sh` instala os atalhos `ryo` e `ryo-ai` em `~/.local/bin`. No
+Windows use `ryo.cmd` / `ryo-ai.cmd` (ou `run.bat`):
+
+```bash
 ./run.sh api     # http://localhost:8000/docs
 ./run.sh web     # Streamlit (padrão)
 ./run.sh mcp
@@ -201,8 +208,8 @@ FALLBACK_PROVIDER=openrouter    # provedor fallback se o modelo local falhar
 
 ### CLI (modo clássico)
 ```powershell
-# Usando o executável global instalado:
-ryo-ai
+# Usando o comando global:
+ryo
 
 # Ou executando o script principal com a flag:
 python main.py -cli
@@ -252,11 +259,22 @@ python main.py
 
 ### Desktop (Tauri)
 ```bash
+ryo-ai
+```
+
+O comando usa o Tauri quando `cargo`/Tauri CLI estão disponíveis; caso
+contrário, sobe o backend FastAPI + frontend Vite e abre a interface no
+navegador em `http://127.0.0.1:5173`.
+
+Para abrir diretamente o shell nativo:
+
+```bash
 cd desktop/ui && npm install
 cd ../..
 cd desktop
 cargo tauri dev
 ```
+
 Shell Rust sobe o backend Python como sidecar em `127.0.0.1` (porta dinâmica +
 token efêmero), conversa via SSE (`/api/v1/chat/stream`, `/api/v1/agent/stream`)
 e usa diálogo nativo para aprovar ferramentas do agente. O frontend é React +
@@ -443,6 +461,8 @@ C:/
 │   └── hardware.py            ← Detecção automática de CPU/GPU
 ├── api/static/index.html      ← fallback SPA em /app
 ├── supervisord.conf           ← supervisor: API + MCP no Docker
+├── launcher.py                ← Implementação dos comandos ryo e ryo-ai
+├── ryo / ryo-ai               ← Atalhos: CLI e interface desktop
 ├── setup.sh / setup.bat       ← instalacao em um comando
 ├── run.sh / run.bat           ← atalhos cli/api/web/mcp/test
 ├── requirements.txt           ← instalacao base (leve)

@@ -80,6 +80,15 @@ normal via `/api/v1/auth/login` e `/api/v1/auth/register`, guarda o token em
 
 ## Rodar em desenvolvimento
 
+Atalho recomendado:
+
+```bash
+ryo-ai
+```
+
+O comando usa `cargo tauri dev` quando Rust + Tauri CLI estão instalados; sem
+eles, sobe o backend + Vite e abre a interface no navegador.
+
 Pré-requisitos:
 
 - Python 3.10+ com `.venv` na raiz do repositório (`./setup.sh`) e dependências base;
