@@ -49,14 +49,25 @@ _origins = [
         "RYO_CORS_ORIGINS",
         "http://localhost:8000,http://127.0.0.1:8000,"
         "http://localhost:8501,http://127.0.0.1:8501,"
+        "http://localhost:5173,http://127.0.0.1:5173,"
         "tauri://localhost,http://tauri.localhost,https://tauri.localhost",
     ).split(",")
     if origin.strip()
 ]
 
+# Origens do shell Tauri (WebView nativa) e do Vite dev (beforeDevCommand do
+# `tauri dev`). Ficam fora de RYO_CORS_ORIGINS porque o .env costuma trazer
+# apenas as origens do painel web e sobrescreveria a lista; a regex e restrita
+# a esses hosts/portas e continua exigindo token/JWT nas rotas protegidas.
+_TAURI_ORIGIN_REGEX = (
+    r"^(?:tauri://localhost|https?://tauri\.localhost|"
+    r"https?://(?:localhost|127\.0\.0\.1):5173)$"
+)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_origins,
+    allow_origin_regex=_TAURI_ORIGIN_REGEX,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "traceparent"],

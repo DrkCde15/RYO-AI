@@ -1,13 +1,34 @@
 @import "tailwindcss";
 
 @theme {
-  --color-ryo-bg: #0b1020;
-  --color-ryo-elevated: #111936;
-  --color-ryo-border: #24304f;
-  --color-ryo-text: #e6e9f5;
-  --color-ryo-muted: #93a0c2;
+  --color-ryo-bg: #0f0f11;
+  --color-ryo-sidebar: #0b0b0d;
+  --color-ryo-elevated: #18181b;
+  --color-ryo-hover: #232327;
+  --color-ryo-user: #182830;
+  --color-ryo-border: #28282e;
+  --color-ryo-border-strong: #3a3a43;
+  --color-ryo-text: #ededf0;
+  --color-ryo-muted: #9b9ba6;
+  --color-ryo-faint: #6e6e7a;
   --color-ryo-accent: #67e8f9;
-  --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --color-ryo-on-accent: #08111f;
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+html[data-theme="light"] {
+  --color-ryo-bg: #f7f7f8;
+  --color-ryo-sidebar: #efeff1;
+  --color-ryo-elevated: #ffffff;
+  --color-ryo-hover: #e6e6ea;
+  --color-ryo-user: #e0f2f7;
+  --color-ryo-border: #dcdce2;
+  --color-ryo-border-strong: #c4c4cd;
+  --color-ryo-text: #1d1d21;
+  --color-ryo-muted: #5f5f6b;
+  --color-ryo-faint: #8a8a96;
+  --color-ryo-accent: #0e7490;
+  --color-ryo-on-accent: #ffffff;
 }
 
 @layer base {
@@ -24,10 +45,19 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
   }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ryo-accent);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--color-ryo-accent) 30%, transparent);
+  }
 }
 
 .workflow-grid {
-  background-color: #0d1428;
-  background-image: radial-gradient(#24304f 1px, transparent 1px);
+  background-color: var(--color-ryo-bg);
+  background-image: radial-gradient(var(--color-ryo-border) 1px, transparent 1px);
   background-size: 20px 20px;
 }

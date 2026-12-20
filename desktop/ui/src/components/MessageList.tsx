@@ -8,7 +8,7 @@ interface MessageListProps {
 }
 
 const ROLE_STYLES: Record<Message["role"], string> = {
-  user: "self-end border border-[#2f427a] bg-[#1d2b52]",
+  user: "self-end border border-ryo-border-strong bg-ryo-user",
   assistant: "self-start border border-ryo-border bg-ryo-elevated",
   system: "self-center px-2.5 py-1 text-xs text-ryo-muted",
   error: "self-start border border-red-800 bg-[#2a1215] text-red-200",
@@ -27,13 +27,31 @@ export function MessageList({
       className="flex flex-1 flex-col gap-3.5 overflow-y-auto p-6"
     >
       {messages.length === 0 && (
-        <section id="empty-state" className="m-auto max-w-[420px] text-center text-ryo-muted">
+        <section
+          id="empty-state"
+          className="m-auto max-w-[460px] text-center text-ryo-muted"
+        >
+          <span
+            aria-hidden="true"
+            className="mx-auto mb-4 grid h-11 w-11 place-items-center rounded-2xl border border-ryo-border bg-ryo-elevated text-lg font-extrabold text-ryo-accent"
+          >
+            R
+          </span>
           <h2 className="mb-1.5 text-xl font-semibold text-ryo-text">
             Como posso ajudar?
           </h2>
-          <p>
-            Pergunte algo no modo <strong>Chat</strong> ou peça uma tarefa no
-            modo <strong>Agente</strong>.
+          <p className="m-0 text-sm leading-relaxed">
+            Pergunte algo no modo <strong className="text-ryo-text">Chat</strong>{" "}
+            ou peça uma tarefa no modo{" "}
+            <strong className="text-ryo-text">Agente</strong>. Use{" "}
+            <kbd className="rounded border border-ryo-border bg-ryo-elevated px-1.5 py-0.5 font-mono text-xs text-ryo-text">
+              /
+            </kbd>{" "}
+            para comandos rápidos e{" "}
+            <kbd className="rounded border border-ryo-border bg-ryo-elevated px-1.5 py-0.5 font-mono text-xs text-ryo-text">
+              ⌘K
+            </kbd>{" "}
+            para a paleta.
           </p>
         </section>
       )}

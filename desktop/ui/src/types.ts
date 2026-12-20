@@ -1,5 +1,7 @@
 export type Mode = "chat" | "agent";
 
+export type Theme = "dark" | "light";
+
 export type Workspace =
   | "chat"
   | "workflows"

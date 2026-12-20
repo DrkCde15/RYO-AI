@@ -1,28 +1,16 @@
 """Atalhos de linha de comando do RYO.
 
 - ``ryo``: inicia o agente interativo no terminal (CLI).
-- ``ryo-ai``: inicia a interface desktop (Tauri quando disponível; caso
-  contrário, sobe backend FastAPI + frontend Vite e abre no navegador).
+- ``ryo-ai``: inicia a interface desktop nativa (Tauri + Rust + React).
 """
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
-import signal
 import subprocess
 import sys
-import time
-import urllib.request
-import webbrowser
 from pathlib import Path
-from typing import Callable
-
-API_PORT = 8000
-UI_PORT = 5173
-BACKEND_URL = f"http://127.0.0.1:{API_PORT}"
-UI_URL = f"http://127.0.0.1:{UI_PORT}"
 
 
 def _find_repo_root() -> Path:
@@ -61,85 +49,140 @@ def _python_bin(root: Path) -> str:
     return sys.executable
 
 
-def _http_ok(url: str, timeout: float = 0.6) -> bool:
-    try:
-        with urllib.request.urlopen(url, timeout=timeout) as response:
-            status = getattr(response, "status", 200)
-            return 200 <= int(status) < 500
-    except Exception:
-        return False
+def _candidate_bin_dirs(root: Path) -> list[Path]:
+    """Diretórios comuns de ferramentas instaladas pelo usuário."""
+    del root  # mantido na assinatura para futuras ferramentas locais do projeto
+    home = Path.home()
+    dirs = [home / ".cargo" / "bin", home / ".local" / "bin"]
+
+    if os.name == "nt":
+        appdata = os.getenv("APPDATA")
+        if appdata:
+            dirs.append(Path(appdata) / "npm")
+    else:
+        nvm_root = home / ".nvm" / "versions" / "node"
+        if nvm_root.is_dir():
+            try:
+                versions = sorted(
+                    (path for path in nvm_root.iterdir() if path.is_dir()),
+                    key=lambda path: path.name,
+                    reverse=True,
+                )
+                dirs.extend(version / "bin" for version in versions)
+            except OSError:
+                pass
+
+    return [path for path in dirs if path.is_dir()]
 
 
-def _backend_ready() -> bool:
-    try:
-        with urllib.request.urlopen(f"{BACKEND_URL}/health", timeout=0.6) as response:
-            if getattr(response, "status", 200) != 200:
-                return False
-            payload = json.loads(response.read().decode("utf-8"))
-            return payload.get("status") == "ok"
-    except Exception:
-        return False
+def _linux_sysroot(root: Path, env: dict[str, str]) -> Path | None:
+    if os.name == "nt" or sys.platform != "linux":
+        return None
+
+    explicit = env.get("RYO_TAURI_SYSROOT")
+    candidates: list[Path] = []
+    if explicit:
+        candidates.append(Path(explicit).expanduser())
+    candidates.append(root / "desktop" / ".tauri-sysroot")
+    candidates.append(Path.home() / ".local" / "share" / "ryo-tauri" / "sysroot")
+
+    for candidate in candidates:
+        pkgconfig = candidate / "usr" / "lib" / "x86_64-linux-gnu" / "pkgconfig"
+        if pkgconfig.is_dir():
+            return candidate
+    return None
 
 
-def _ui_ready() -> bool:
-    return _http_ok(f"{UI_URL}/")
-
-
-def _tauri_available(root: Path) -> bool:
-    cargo = shutil.which("cargo")
-    if not cargo:
-        return False
-    desktop_dir = root / "desktop"
-    if not desktop_dir.is_dir():
+def _system_pkgconfig_ready(env: dict[str, str]) -> bool:
+    pkg_config = shutil.which("pkg-config", path=env.get("PATH"))
+    if not pkg_config:
         return False
     try:
         result = subprocess.run(
-            [cargo, "tauri", "--version"],
-            cwd=str(desktop_dir),
+            [pkg_config, "--exists", "webkit2gtk-4.1", "gtk+-3.0"],
+            env=env,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            timeout=10,
+            timeout=5,
         )
     except Exception:
         return False
     return result.returncode == 0
 
 
-def _wait_for(
-    predicate: Callable[[], bool],
-    process: subprocess.Popen | None = None,
-    *,
-    timeout: float = 30.0,
-    label: str = "serviço",
-) -> bool:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if predicate():
-            return True
-        if process is not None and process.poll() is not None:
-            raise RuntimeError(
-                f"{label} encerrou antes de ficar pronto (código {process.returncode})."
-            )
-        time.sleep(0.2)
-    raise RuntimeError(f"Tempo esgotado aguardando {label}.")
+def _tauri_env(root: Path) -> dict[str, str]:
+    """ Ambiente do processo Tauri, incluindo Rust/Tauri instalados no usuário.
+
+    Em Linux sem os pacotes ``-dev`` do sistema, usa o sysroot local preparado
+    em ``~/.local/share/ryo-tauri/sysroot`` (ou ``RYO_TAURI_SYSROOT``) para
+    pkg-config, compilador e carregador dinâmico.
+    """
+    env = os.environ.copy()
+
+    bin_dirs = [str(path) for path in _candidate_bin_dirs(root)]
+    current_path = env.get("PATH", "")
+    if bin_dirs:
+        parts = bin_dirs + ([current_path] if current_path else [])
+        env["PATH"] = os.pathsep.join(parts)
+
+    if os.name == "nt" or sys.platform != "linux":
+        return env
+    if env.get("PKG_CONFIG_SYSROOT_DIR") and env.get("PKG_CONFIG_PATH"):
+        return env
+    if _system_pkgconfig_ready(env):
+        return env
+
+    sysroot = _linux_sysroot(root, env)
+    if sysroot is None:
+        return env
+
+    env["PKG_CONFIG_SYSROOT_DIR"] = str(sysroot)
+    pkg_paths = [
+        str(sysroot / "usr" / "lib" / "x86_64-linux-gnu" / "pkgconfig"),
+        str(sysroot / "usr" / "share" / "pkgconfig"),
+        str(sysroot / "usr" / "lib" / "pkgconfig"),
+    ]
+    existing_pkg_path = env.get("PKG_CONFIG_PATH")
+    if existing_pkg_path:
+        pkg_paths.append(existing_pkg_path)
+    env["PKG_CONFIG_PATH"] = os.pathsep.join(pkg_paths)
+
+    lib_dir = str(sysroot / "usr" / "lib" / "x86_64-linux-gnu")
+    for name in ("LIBRARY_PATH", "LD_LIBRARY_PATH"):
+        existing = env.get(name)
+        env[name] = os.pathsep.join([lib_dir] + ([existing] if existing else []))
+
+    return env
 
 
-def _terminate(processes: list[subprocess.Popen]) -> None:
-    for process in processes:
-        if process.poll() is None:
-            try:
-                process.terminate()
-            except Exception:
-                pass
-    for process in processes:
-        if process.poll() is None:
-            try:
-                process.wait(timeout=5)
-            except Exception:
-                try:
-                    process.kill()
-                except Exception:
-                    pass
+def _tauri_prefix(root: Path, env: dict[str, str]) -> list[str] | None:
+    """Retorna o comando base do Tauri CLI (sem o subcomando ``dev``)."""
+    local_cli = root / "desktop" / "ui" / "node_modules" / ".bin" / "tauri"
+    if local_cli.is_file():
+        return [str(local_cli)]
+
+    tauri = shutil.which("tauri", path=env.get("PATH"))
+    if tauri:
+        return [tauri]
+
+    cargo = shutil.which("cargo", path=env.get("PATH"))
+    if not cargo:
+        return None
+
+    try:
+        result = subprocess.run(
+            [cargo, "tauri", "--version"],
+            cwd=str(root / "desktop"),
+            env=env,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=20,
+        )
+    except Exception:
+        return None
+    if result.returncode == 0:
+        return [cargo, "tauri"]
+    return None
 
 
 def cli() -> int:
@@ -150,123 +193,70 @@ def cli() -> int:
     return 0
 
 
-def _run_browser_ui(root: Path) -> int:
-    npm = shutil.which("npm")
-    if not npm:
+def desktop() -> int:
+    """Inicia a interface desktop nativa do RYO (Tauri)."""
+    try:
+        root = _find_repo_root()
+    except RuntimeError as exc:
+        print(f"ERRO: {exc}", file=sys.stderr)
+        return 1
+
+    desktop_dir = root / "desktop"
+    ui_dir = desktop_dir / "ui"
+    if not desktop_dir.is_dir() or not (desktop_dir / "src-tauri").is_dir():
         print(
-            "ERRO: Node.js/npm não encontrado. Instale o Node.js para abrir a "
-            "interface desktop no navegador.",
+            "ERRO: shell desktop (Tauri) não encontrado em desktop/src-tauri.",
             file=sys.stderr,
         )
         return 1
 
-    ui_dir = root / "desktop" / "ui"
+    env = _tauri_env(root)
+
+    if not shutil.which("cargo", path=env.get("PATH")):
+        print(
+            "ERRO: Rust/Cargo não encontrado. Instale com "
+            "`curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh` "
+            "e abra um novo terminal.",
+            file=sys.stderr,
+        )
+        return 1
+
+    tauri_prefix = _tauri_prefix(root, env)
+    if tauri_prefix is None:
+        print(
+            "ERRO: Tauri CLI não encontrado. Instale com "
+            "`npm install -g @tauri-apps/cli@^2` e rode `ryo-ai` novamente.",
+            file=sys.stderr,
+        )
+        return 1
+
     if not (ui_dir / "node_modules").exists():
+        npm = shutil.which("npm", path=env.get("PATH"))
+        if not npm:
+            print(
+                "ERRO: Node.js/npm não encontrado. Instale o Node.js para "
+                "compilar a interface desktop.",
+                file=sys.stderr,
+            )
+            return 1
         print("Instalando dependências do frontend (npm install)...")
-        code = subprocess.call([npm, "install"], cwd=str(ui_dir))
+        code = subprocess.call([npm, "install"], cwd=str(ui_dir), env=env)
         if code != 0:
             return code
 
-    backend_running = _backend_ready()
-    ui_running = _ui_ready()
-    if backend_running and ui_running:
-        print(f"RYO já está rodando em {UI_URL}")
-        webbrowser.open(UI_URL)
-        return 0
-
-    processes: list[subprocess.Popen] = []
-    previous_handlers: dict[int, object] = {}
-
-    def _interrupt(_signum, _frame):
-        raise KeyboardInterrupt
-
+    print("Abrindo RYO Desktop (Tauri)...")
     try:
-        for sig_name in ("SIGINT", "SIGTERM"):
-            sig = getattr(signal, sig_name, None)
-            if sig is None:
-                continue
-            previous_handlers[sig] = signal.getsignal(sig)
-            signal.signal(sig, _interrupt)
-    except ValueError:
-        # Fora da thread principal (ex.: chamado por testes/embeddings).
-        previous_handlers.clear()
-
-    try:
-        backend: subprocess.Popen | None = None
-        frontend: subprocess.Popen | None = None
-
-        if not backend_running:
-            env = os.environ.copy()
-            env["RYO_API_HOST"] = "127.0.0.1"
-            env["RYO_API_PORT"] = str(API_PORT)
-            backend = subprocess.Popen(
-                [_python_bin(root), "-m", "api.server"],
-                cwd=str(root),
-                env=env,
-            )
-            processes.append(backend)
-
-        if not ui_running:
-            frontend = subprocess.Popen(
-                [npm, "run", "dev", "--", "--host", "127.0.0.1"],
-                cwd=str(ui_dir),
-            )
-            processes.append(frontend)
-
-        if backend is not None:
-            _wait_for(_backend_ready, backend, label="backend FastAPI")
-        if frontend is not None:
-            _wait_for(_ui_ready, frontend, label="frontend Vite")
-
-        print(f"RYO disponível em {UI_URL}")
-        webbrowser.open(UI_URL)
-        print("Pressione Ctrl+C para encerrar.")
-
-        while True:
-            time.sleep(0.5)
-            for process in processes:
-                code = process.poll()
-                if code is not None:
-                    if code != 0:
-                        print(
-                            f"Processo encerrado com código {code}.",
-                            file=sys.stderr,
-                        )
-                    return code
+        return subprocess.call(
+            [*tauri_prefix, "dev"],
+            cwd=str(desktop_dir),
+            env=env,
+        )
     except KeyboardInterrupt:
-        print("\nEncerrando RYO...")
+        print("\nEncerrando RYO Desktop...")
         return 0
-    except Exception as exc:
-        print(f"ERRO: {exc}", file=sys.stderr)
+    except OSError as exc:
+        print(f"ERRO ao iniciar Tauri: {exc}", file=sys.stderr)
         return 1
-    finally:
-        _terminate(processes)
-        for sig, handler in previous_handlers.items():
-            try:
-                signal.signal(sig, handler)
-            except Exception:
-                pass
-
-
-def desktop() -> int:
-    """Inicia a interface desktop do RYO."""
-    root = _find_repo_root()
-
-    if _tauri_available(root):
-        print("Abrindo RYO Desktop (Tauri)...")
-        try:
-            return subprocess.call(
-                ["cargo", "tauri", "dev"],
-                cwd=str(root / "desktop"),
-            )
-        except KeyboardInterrupt:
-            return 0
-
-    print(
-        "Tauri/Rust não está disponível neste ambiente; "
-        "abrindo a interface desktop no navegador."
-    )
-    return _run_browser_ui(root)
 
 
 def main(argv: list[str] | None = None) -> int:

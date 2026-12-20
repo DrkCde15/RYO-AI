@@ -77,6 +77,35 @@ def test_desktop_token_autentica_e_cria_usuario_admin(desktop_client):
     assert "admin" in corpo["roles"]
 
 
+def test_cors_aceita_origens_do_tauri_e_vite_dev(desktop_client):
+    for origin in (
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "tauri://localhost",
+        "http://tauri.localhost",
+        "https://tauri.localhost",
+    ):
+        resposta = desktop_client.options(
+            "/api/v1/auth/me",
+            headers={
+                "Origin": origin,
+                "Access-Control-Request-Method": "GET",
+                "Access-Control-Request-Headers": "Authorization",
+            },
+        )
+        assert resposta.status_code == 200, (origin, resposta.text)
+        assert resposta.headers.get("access-control-allow-origin") == origin
+
+    bloqueada = desktop_client.options(
+        "/api/v1/auth/me",
+        headers={
+            "Origin": "https://exemplo.invalid",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+    assert bloqueada.status_code == 400
+
+
 def test_chat_stream_emite_tokens_e_done(desktop_client, monkeypatch):
     from core import get_container
 

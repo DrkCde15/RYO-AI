@@ -36,123 +36,151 @@ def test_cli_delega_para_main(monkeypatch):
     assert called == [True]
 
 
-def test_desktop_usa_tauri_quando_disponivel(monkeypatch, tmp_path):
-    monkeypatch.setattr(launcher, "_find_repo_root", lambda: tmp_path)
-    monkeypatch.setattr(launcher, "_tauri_available", lambda root: True)
+def test_desktop_abre_tauri_nativo_com_env(capsys, monkeypatch, tmp_path):
+    (tmp_path / "desktop" / "src-tauri").mkdir(parents=True)
+    (tmp_path / "desktop" / "ui" / "node_modules").mkdir(parents=True)
     calls = []
+    env = {"PATH": "/usr/bin"}
 
-    def fake_call(cmd, cwd=None):
-        calls.append((cmd, cwd))
+    monkeypatch.setattr(launcher, "_find_repo_root", lambda: tmp_path)
+    monkeypatch.setattr(launcher, "_tauri_env", lambda root: env)
+    monkeypatch.setattr(
+        launcher.shutil,
+        "which",
+        lambda name, path=None: "/usr/bin/cargo" if name == "cargo" else None,
+    )
+    monkeypatch.setattr(
+        launcher, "_tauri_prefix", lambda root, child_env: ["/usr/bin/tauri"]
+    )
+
+    def fake_call(cmd, cwd=None, env=None):
+        calls.append((cmd, cwd, env))
         return 0
 
     monkeypatch.setattr(launcher.subprocess, "call", fake_call)
     assert launcher.desktop() == 0
-    assert calls == [(["cargo", "tauri", "dev"], str(tmp_path / "desktop"))]
-
-
-def test_desktop_fallback_sobe_backend_e_frontend(monkeypatch, tmp_path):
-    (tmp_path / "desktop" / "ui" / "node_modules").mkdir(parents=True)
-    state = {"backend": False, "ui": False, "opened": False}
-    processes = []
-
-    monkeypatch.setattr(launcher, "_find_repo_root", lambda: tmp_path)
-    monkeypatch.setattr(launcher, "_tauri_available", lambda root: False)
-    monkeypatch.setattr(
-        launcher.shutil,
-        "which",
-        lambda name: "/usr/bin/npm" if name == "npm" else None,
-    )
-    monkeypatch.setattr(launcher, "_backend_ready", lambda: state["backend"])
-    monkeypatch.setattr(launcher, "_ui_ready", lambda: state["ui"])
-
-    def fake_wait_for(predicate, process=None, **kwargs):
-        if kwargs.get("label") == "backend FastAPI":
-            state["backend"] = True
-        else:
-            state["ui"] = True
-        return True
-
-    monkeypatch.setattr(launcher, "_wait_for", fake_wait_for)
-
-    class FakeProcess:
-        def __init__(self, cmd, **kwargs):
-            self.cmd = cmd
-            self.kwargs = kwargs
-            self.returncode = None
-            self.terminated = False
-            processes.append(self)
-
-        def poll(self):
-            return self.returncode
-
-        def terminate(self):
-            self.terminated = True
-            self.returncode = -15
-
-        def wait(self, timeout=None):
-            return self.returncode
-
-        def kill(self):
-            self.returncode = -9
-
-    def fake_open(url):
-        state["opened"] = True
-        assert url == launcher.UI_URL
-        return True
-
-    def fake_sleep(_seconds):
-        if state["opened"]:
-            raise KeyboardInterrupt
-
-    monkeypatch.setattr(launcher.subprocess, "Popen", FakeProcess)
-    monkeypatch.setattr(launcher.webbrowser, "open", fake_open)
-    monkeypatch.setattr(launcher.time, "sleep", fake_sleep)
-
-    assert launcher.desktop() == 0
-    assert state["opened"] is True
-    assert len(processes) == 2
-
-    backend, frontend = processes
-    assert backend.cmd == [launcher._python_bin(tmp_path), "-m", "api.server"]
-    assert backend.kwargs["cwd"] == str(tmp_path)
-    assert backend.kwargs["env"]["RYO_API_HOST"] == "127.0.0.1"
-    assert backend.kwargs["env"]["RYO_API_PORT"] == "8000"
-    assert frontend.cmd == [
-        "/usr/bin/npm",
-        "run",
-        "dev",
-        "--",
-        "--host",
-        "127.0.0.1",
+    assert calls == [
+        (["/usr/bin/tauri", "dev"], str(tmp_path / "desktop"), env)
     ]
-    assert frontend.kwargs["cwd"] == str(tmp_path / "desktop" / "ui")
-    assert all(process.terminated for process in processes)
+    assert "Abrindo RYO Desktop (Tauri)" in capsys.readouterr().out
 
 
-def test_desktop_reaproveita_servicos_ja_rodando(monkeypatch, tmp_path):
+def test_desktop_sem_tauri_falha_fechado_sem_navegador(monkeypatch, tmp_path, capsys):
+    (tmp_path / "desktop" / "src-tauri").mkdir(parents=True)
     (tmp_path / "desktop" / "ui" / "node_modules").mkdir(parents=True)
-    opened = []
     monkeypatch.setattr(launcher, "_find_repo_root", lambda: tmp_path)
-    monkeypatch.setattr(launcher, "_tauri_available", lambda root: False)
+    monkeypatch.setattr(launcher, "_tauri_env", lambda root: {"PATH": "/usr/bin"})
     monkeypatch.setattr(
         launcher.shutil,
         "which",
-        lambda name: "/usr/bin/npm" if name == "npm" else None,
+        lambda name, path=None: "/usr/bin/cargo" if name == "cargo" else None,
     )
-    monkeypatch.setattr(launcher, "_backend_ready", lambda: True)
-    monkeypatch.setattr(launcher, "_ui_ready", lambda: True)
-    monkeypatch.setattr(
-        launcher.webbrowser,
-        "open",
-        lambda url: opened.append(url) or True,
-    )
+    monkeypatch.setattr(launcher, "_tauri_prefix", lambda root, env: None)
 
-    def fail_popen(*args, **kwargs):
-        raise AssertionError("não deveria iniciar processos")
+    def fail_call(*args, **kwargs):
+        raise AssertionError("não deveria abrir navegador nem subir serviços")
 
-    monkeypatch.setattr(launcher.subprocess, "Popen", fail_popen)
+    monkeypatch.setattr(launcher.subprocess, "call", fail_call)
+    assert launcher.desktop() == 1
+    err = capsys.readouterr().err
+    assert "Tauri CLI não encontrado" in err
+    assert "navegador" not in err.lower()
+
+
+def test_desktop_sem_rust_falha_fechado(monkeypatch, tmp_path, capsys):
+    (tmp_path / "desktop" / "src-tauri").mkdir(parents=True)
+    monkeypatch.setattr(launcher, "_find_repo_root", lambda: tmp_path)
+    monkeypatch.setattr(launcher, "_tauri_env", lambda root: {"PATH": "/usr/bin"})
+    monkeypatch.setattr(launcher.shutil, "which", lambda name, path=None: None)
+    assert launcher.desktop() == 1
+    assert "Rust/Cargo não encontrado" in capsys.readouterr().err
+
+
+def test_desktop_instala_node_modules_antes_do_tauri(monkeypatch, tmp_path):
+    (tmp_path / "desktop" / "src-tauri").mkdir(parents=True)
+    (tmp_path / "desktop" / "ui").mkdir(parents=True)
+    calls = []
+    monkeypatch.setattr(launcher, "_find_repo_root", lambda: tmp_path)
+    monkeypatch.setattr(launcher, "_tauri_env", lambda root: {"PATH": "/usr/bin"})
+    monkeypatch.setattr(launcher, "_tauri_prefix", lambda root, env: ["/usr/bin/tauri"])
+
+    def fake_which(name, path=None):
+        return {
+            "cargo": "/usr/bin/cargo",
+            "npm": "/usr/bin/npm",
+        }.get(name)
+
+    def fake_call(cmd, cwd=None, env=None):
+        calls.append(cmd)
+        return 0
+
+    monkeypatch.setattr(launcher.shutil, "which", fake_which)
+    monkeypatch.setattr(launcher.subprocess, "call", fake_call)
     assert launcher.desktop() == 0
-    assert opened == [launcher.UI_URL]
+    assert calls == [
+        ["/usr/bin/npm", "install"],
+        ["/usr/bin/tauri", "dev"],
+    ]
+
+
+def test_tauri_prefix_prefere_cli_global_depois_cargo(monkeypatch, tmp_path):
+    (tmp_path / "desktop").mkdir()
+    (tmp_path / "desktop" / "ui").mkdir()
+    env = {"PATH": "/usr/bin"}
+
+    monkeypatch.setattr(launcher.shutil, "which", lambda name, path=None: None)
+    assert launcher._tauri_prefix(tmp_path, env) is None
+
+    def only_cargo(name, path=None):
+        return "/usr/bin/cargo" if name == "cargo" else None
+
+    class OkResult:
+        returncode = 0
+
+    monkeypatch.setattr(launcher.shutil, "which", only_cargo)
+    monkeypatch.setattr(
+        launcher.subprocess, "run", lambda *args, **kwargs: OkResult()
+    )
+    assert launcher._tauri_prefix(tmp_path, env) == ["/usr/bin/cargo", "tauri"]
+
+    def tauri_global(name, path=None):
+        return {"tauri": "/opt/bin/tauri", "cargo": "/usr/bin/cargo"}.get(name)
+
+    monkeypatch.setattr(launcher.shutil, "which", tauri_global)
+    assert launcher._tauri_prefix(tmp_path, env) == ["/opt/bin/tauri"]
+
+    local = tmp_path / "desktop" / "ui" / "node_modules" / ".bin" / "tauri"
+    local.parent.mkdir(parents=True)
+    local.write_text("#!/bin/sh\n", encoding="utf-8")
+    assert launcher._tauri_prefix(tmp_path, env) == [str(local)]
+
+
+def test_tauri_env_usa_sysroot_local_quando_sistema_nao_tem_dev(monkeypatch, tmp_path):
+    sysroot = tmp_path / "sysroot"
+    (sysroot / "usr" / "lib" / "x86_64-linux-gnu" / "pkgconfig").mkdir(parents=True)
+    monkeypatch.setenv("RYO_TAURI_SYSROOT", str(sysroot))
+    for name in ("PKG_CONFIG_SYSROOT_DIR", "PKG_CONFIG_PATH", "LIBRARY_PATH", "LD_LIBRARY_PATH"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(launcher, "_candidate_bin_dirs", lambda root: [])
+    monkeypatch.setattr(launcher, "_system_pkgconfig_ready", lambda env: False)
+
+    env = launcher._tauri_env(tmp_path)
+    assert env["PKG_CONFIG_SYSROOT_DIR"] == str(sysroot)
+    assert str(sysroot / "usr" / "lib" / "x86_64-linux-gnu" / "pkgconfig") in env["PKG_CONFIG_PATH"]
+    lib_dir = str(sysroot / "usr" / "lib" / "x86_64-linux-gnu")
+    assert env["LIBRARY_PATH"].startswith(lib_dir)
+    assert env["LD_LIBRARY_PATH"].startswith(lib_dir)
+
+
+def test_tauri_env_mantem_sistema_quando_pkgconfig_funciona(monkeypatch, tmp_path):
+    for name in ("PKG_CONFIG_SYSROOT_DIR", "PKG_CONFIG_PATH"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(launcher, "_candidate_bin_dirs", lambda root: [])
+    monkeypatch.setattr(launcher, "_system_pkgconfig_ready", lambda env: True)
+
+    env = launcher._tauri_env(tmp_path)
+    assert "PKG_CONFIG_SYSROOT_DIR" not in env
+    assert "LD_LIBRARY_PATH" not in env or env["LD_LIBRARY_PATH"] == os.environ.get("LD_LIBRARY_PATH", "")
 
 
 def test_find_repo_root_encontra_projeto_atual():

@@ -1,11 +1,15 @@
+import { workspaceMeta } from "../navigation";
 import type { Mode, Status, Workspace } from "../types";
+import { Icon } from "./icons";
 
 interface TopBarProps {
   status: Status;
   workspace: Workspace;
-  onWorkspaceChange: (workspace: Workspace) => void;
   mode: Mode;
   onModeChange: (mode: Mode) => void;
+  onOpenPalette: () => void;
+  sidebarCollapsed: boolean;
+  onToggleSidebar: () => void;
 }
 
 const STATUS_COLOR: Record<Status["kind"], string> = {
@@ -14,21 +18,23 @@ const STATUS_COLOR: Record<Status["kind"], string> = {
   error: "text-red-400",
 };
 
-const WORKSPACES: Array<{ id: Workspace; label: string }> = [
-  { id: "chat", label: "Conversa" },
-  { id: "workflows", label: "Workflows" },
-  { id: "marketplace", label: "Marketplace" },
-  { id: "scheduler", label: "Agendador" },
-  { id: "observability", label: "Observabilidade" },
-];
+const STATUS_DOT: Record<Status["kind"], string> = {
+  connecting: "bg-ryo-faint",
+  ok: "bg-emerald-400",
+  error: "bg-red-400",
+};
 
 export function TopBar({
   status,
   workspace,
-  onWorkspaceChange,
   mode,
   onModeChange,
+  onOpenPalette,
+  sidebarCollapsed,
+  onToggleSidebar,
 }: TopBarProps) {
+  const meta = workspaceMeta(workspace);
+
   const modeButton = (value: Mode, label: string) => {
     const active = mode === value;
     return (
@@ -36,9 +42,9 @@ export function TopBar({
         type="button"
         aria-pressed={active}
         onClick={() => onModeChange(value)}
-        className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs transition-colors ${
+        className={`cursor-pointer rounded-md px-3 py-1 text-xs transition-colors ${
           active
-            ? "bg-ryo-accent font-semibold text-[#0b1020]"
+            ? "bg-ryo-accent font-semibold text-ryo-on-accent"
             : "text-ryo-muted hover:text-ryo-text"
         }`}
       >
@@ -48,60 +54,77 @@ export function TopBar({
   };
 
   return (
-    <header className="flex flex-wrap items-center justify-between gap-4 border-b border-ryo-border bg-ryo-elevated px-5 py-3">
-      <div className="flex items-center gap-3">
-        <span
-          aria-hidden="true"
-          className="grid h-9 w-9 place-items-center rounded-[10px] bg-gradient-to-br from-ryo-accent to-violet-400 text-lg font-extrabold text-[#0b1020]"
+    <header className="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-ryo-border bg-ryo-bg px-4 py-2.5">
+      <div className="flex min-w-0 items-center gap-3">
+        <button
+          type="button"
+          onClick={onToggleSidebar}
+          aria-label={
+            sidebarCollapsed
+              ? "Expandir barra lateral"
+              : "Recolher barra lateral"
+          }
+          aria-expanded={!sidebarCollapsed}
+          title={sidebarCollapsed ? "Expandir barra lateral" : "Recolher barra lateral"}
+          className="cursor-pointer rounded-lg border border-transparent p-1.5 text-ryo-muted hover:border-ryo-border hover:bg-ryo-hover hover:text-ryo-text"
         >
-          R
-        </span>
-        <div>
-          <h1 className="m-0 text-base font-semibold tracking-wide">RYO</h1>
+          <Icon name="panel-left" />
+        </button>
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <p className="m-0 truncate text-sm font-semibold">{meta.label}</p>
+            {workspace === "chat" && (
+              <span className="rounded-full border border-ryo-border px-2 py-0.5 text-[0.62rem] uppercase tracking-wider text-ryo-muted">
+                {mode === "chat" ? "Chat" : "Agente"}
+              </span>
+            )}
+          </div>
+          <p className="m-0 truncate text-xs text-ryo-muted">
+            {meta.description}
+          </p>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={onOpenPalette}
+          aria-label="Abrir paleta de comandos"
+          title="Paleta de comandos (Ctrl/⌘ K)"
+          className="flex cursor-pointer items-center gap-2 rounded-lg border border-ryo-border bg-ryo-elevated px-2.5 py-1.5 text-xs text-ryo-muted transition-colors hover:border-ryo-border-strong hover:text-ryo-text"
+        >
+          <Icon name="search" size={14} />
+          <span className="hidden sm:inline">Buscar comandos…</span>
+          <kbd className="rounded border border-ryo-border bg-ryo-bg px-1.5 py-0.5 font-mono text-[0.62rem] text-ryo-faint">
+            ⌘K
+          </kbd>
+        </button>
+
+        {workspace === "chat" && (
+          <div
+            role="group"
+            aria-label="Modo"
+            className="inline-flex rounded-lg border border-ryo-border bg-ryo-elevated p-0.5"
+          >
+            {modeButton("chat", "Chat")}
+            {modeButton("agent", "Agente")}
+          </div>
+        )}
+
+        <div className="flex items-center gap-2 rounded-lg border border-ryo-border bg-ryo-elevated px-2.5 py-1.5">
+          <span
+            aria-hidden="true"
+            className={`h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_DOT[status.kind]}`}
+          />
           <p
             id="status"
             role="status"
-            className={`mt-0.5 text-xs ${STATUS_COLOR[status.kind]}`}
+            className={`m-0 max-w-[15rem] truncate text-xs ${STATUS_COLOR[status.kind]}`}
           >
             {status.text}
           </p>
         </div>
       </div>
-
-      <nav
-        aria-label="Navegação"
-        className="order-3 flex w-full flex-wrap items-center gap-1 md:order-none md:w-auto"
-      >
-        {WORKSPACES.map((item) => {
-          const active = workspace === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              aria-pressed={active}
-              onClick={() => onWorkspaceChange(item.id)}
-              className={`cursor-pointer rounded-full border px-3 py-1.5 text-xs transition-colors ${
-                active
-                  ? "border-ryo-accent bg-ryo-bg font-semibold text-ryo-accent"
-                  : "border-transparent text-ryo-muted hover:border-ryo-border hover:text-ryo-text"
-              }`}
-            >
-              {item.label}
-            </button>
-          );
-        })}
-      </nav>
-
-      {workspace === "chat" && (
-        <div
-          role="group"
-          aria-label="Modo"
-          className="inline-flex rounded-full border border-ryo-border bg-ryo-bg p-1"
-        >
-          {modeButton("chat", "Chat")}
-          {modeButton("agent", "Agente")}
-        </div>
-      )}
     </header>
   );
 }

@@ -136,7 +136,7 @@ Depois use os comandos:
 
 ```bash
 ryo              # inicia o agente no terminal (CLI)
-ryo-ai           # inicia a interface desktop (Tauri ou navegador)
+ryo-ai           # inicia a interface desktop nativa (Tauri)
 ```
 
 O `setup.sh` instala os atalhos `ryo` e `ryo-ai` em `~/.local/bin`. No
@@ -262,9 +262,17 @@ python main.py
 ryo-ai
 ```
 
-O comando usa o Tauri quando `cargo`/Tauri CLI estão disponíveis; caso
-contrário, sobe o backend FastAPI + frontend Vite e abre a interface no
-navegador em `http://127.0.0.1:5173`.
+O comando `ryo-ai` inicia o app desktop nativo com Tauri (Rust + WebView).
+Ele procura Rust/Cargo e o Tauri CLI (`tauri` ou `cargo tauri`) no `PATH` e
+nos diretórios usuais (`~/.cargo/bin`, nvm), instala `node_modules` se faltar e
+executa `tauri dev`. Se Rust, Tauri CLI ou os pré-requisitos nativos não
+estiverem disponíveis, o comando falha com uma mensagem de orientação — ele
+**não** sobe backend/Vite nem abre o navegador automaticamente.
+
+Em Linux sem os pacotes `-dev` do sistema, o launcher usa automaticamente um
+sysroot local em `~/.local/share/ryo-tauri/sysroot` (ou o caminho indicado em
+`RYO_TAURI_SYSROOT`), configurando `PKG_CONFIG_*`, `LIBRARY_PATH` e
+`LD_LIBRARY_PATH` apenas para o processo Tauri.
 
 Para abrir diretamente o shell nativo:
 
@@ -551,7 +559,7 @@ C:/
 - **Propriedade de documentos**: usuários comuns veem apenas seus documentos; admin vê todos
 - **Templates**: restritos ao departamento do papel
 - **MCP**: exige `RYO_MCP_TOKEN` (JWT); o parâmetro `username` do cliente é ignorado
-- **CORS**: origens explícitas via `RYO_CORS_ORIGINS`
+- **CORS**: origens explícitas via `RYO_CORS_ORIGINS`; o shell Tauri (`tauri://localhost`, `*.tauri.localhost`) e o Vite dev (`localhost:5173`/`127.0.0.1:5173`) são permitidos automaticamente
 - **Confirmação**: toda ação sensível requer `SIM` do usuário
 - **Sandbox**: Docker com `--network none`, limites de CPU/memória/pids e `no-new-privileges`; execução local exige `SANDBOX_ALLOW_LOCAL=true`
 

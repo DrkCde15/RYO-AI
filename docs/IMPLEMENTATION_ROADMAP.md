@@ -130,7 +130,7 @@ Problemas/pendências conhecidos:
 | 2.1 | Frontend React + TS + Vite + Tailwind | DONE | Fase 1 | `desktop/ui/` (React 19, TS 5.9, Vite 8, Tailwind 4); SSE, chat/agente, aprovação nativa, login web; 28 testes Vitest |
 | 2.2 | Contratos OpenAPI + tipos TS gerados | DONE | 1.x | `api/schemas.py`, `api/openapi.py`, `scripts/export_openapi.py`, `docs/openapi.json`, `desktop/ui/src/api/schema.d.ts`; `tests/test_p2_openapi_contract.py` |
 | 2.3 | Expansão Rust/Tauri (comandos, CSP, hooks, docs) | DONE | 2.1 | `desktop/src-tauri/{src/main.rs,tauri.conf.json}`, `desktop/ui/src/desktop/bridge.ts`; `tests/test_p2_desktop_rust.py` |
-| 2.3.1 | Compilação/execução nativa do binário Tauri | BLOCKED | Toolchain Rust + WebKitGTK | Sem `cargo`/`rustc`/WebKitGTK no ambiente; validação estática e build da UI executados |
+| 2.3.1 | Compilação/execução nativa do binário Tauri | DONE | Toolchain Rust + WebKitGTK | Rust 1.100.1 + Tauri CLI 2.13.1; `cargo check` e `ryo-ai` (Tauri dev) compilaram e executaram `ryo-desktop`, WebView e sidecar Python; bibliotecas `-dev` via sysroot local em `~/.local/share/ryo-tauri/sysroot`; instalador empacotado ainda não validado |
 | 2.4 | Contratos de workers Go | DONE | Fase 1 | `contracts/workers/v1/`, `core/workers/`, `workers/go/` (sem serviço Go); `tests/test_p2_workers_contract.py` + `go test ./...` |
 
 ### 2.1 Frontend React + TypeScript
@@ -509,10 +509,61 @@ Problemas/pendências conhecidos:
   entre múltiplas instâncias do backend.
 - Execução de código de plugins permanece desabilitada por padrão; o catálogo
   builtin é local e ainda não há repositório remoto/assinatura de terceiros.
-- Compilação nativa Tauri/Rust, WebView real e instalador empacotado continuam
-  não validados neste ambiente (pendência 2.3.1 permanece `BLOCKED`).
+- Compilação nativa Tauri/Rust e WebView real foram validadas na Fase 5;
+  o instalador empacotado (`.deb`/AppImage/MSI) ainda não foi validado neste
+  ambiente (pendência da Fase 5).
 - ChromaDB/PostgreSQL/pgvector/`sentence-transformers` continuam ausentes no
   ambiente (pendências da Fase 1 permanecem registradas).
+
+## Fase 5 — Desktop nativo e experiência de uso
+
+| ID | Tarefa | Status | Depende de | Evidência |
+|---|---|---|---|---|
+| 5.1 | Comandos `ryo`/`ryo-ai` e launcher confiável | DONE | 2.3.1 | `launcher.py`, `ryo`, `ryo-ai`, `ryo-ai.cmd`, `pyproject.toml`; detecta Rust/Tauri (`tauri` ou `cargo tauri`), instala `node_modules` se faltar e aplica sysroot local (`~/.local/share/ryo-tauri/sysroot` ou `RYO_TAURI_SYSROOT`); `tests/test_launchers.py` |
+| 5.2 | Remoção do fallback navegador | DONE | 5.1 | `ryo-ai` falha fechado com orientação clara se Rust/Tauri não estiverem disponíveis; não sobe FastAPI/Vite nem abre navegador automaticamente; `tests/test_launchers.py::test_desktop_sem_tauri_falha_fechado_sem_navegador` |
+| 5.3 | CORS explícito para WebView Tauri e Vite dev | DONE | 5.1 | `api/server.py`: regex restrita para `tauri://localhost`, `*.tauri.localhost` e `localhost:5173`/`127.0.0.1:5173` somada a `RYO_CORS_ORIGINS`; `tests/test_desktop_api.py::test_cors_aceita_origens_do_tauri_e_vite_dev` |
+| 5.4 | UX inspirada no OpenCode | DONE | 2.1 | Sidebar de áreas, paleta `Ctrl/⌘ K`, comandos slash no composer, atalhos de teclado, preferências, busca de comandos e temas claro/escuro; `desktop/ui/src/components/{Sidebar,CommandPalette,SettingsDialog,icons}.tsx`, `navigation.ts`, `slashCommands.ts`, `App.commands.test.tsx` |
+| 5.5 | Validação nativa em modo dev | DONE | 5.1, 2.3.1 | `./ryo-ai` compilou `ryo-desktop` e abriu WebView + sidecar em porta dinâmica; `OPTIONS`/`GET /api/v1/auth/me` e catálogo de plugins responderam 200 via CORS |
+
+### Evidências da Fase 5
+
+Arquivos criados:
+
+- `desktop/ui/src/components/{Sidebar,CommandPalette,SettingsDialog,icons}.tsx`
+- `desktop/ui/src/{navigation,slashCommands}.ts`
+- `desktop/ui/src/App.commands.test.tsx`
+- `desktop/src-tauri/Cargo.lock` (lockfile do app Tauri)
+
+Arquivos modificados relevantes:
+
+- `launcher.py`, `ryo`, `ryo-ai`, `ryo-ai.cmd`, `tests/test_launchers.py`
+- `api/server.py`, `tests/test_desktop_api.py`, `.env.example`
+- `desktop/ui/src/App.tsx`, `desktop/ui/src/styles.css`, `desktop/ui/src/main.tsx`,
+  `desktop/ui/src/types.ts`,
+  `desktop/ui/src/components/{TopBar,Composer,MessageList}.tsx`
+- `README.md`, `desktop/README.md`
+
+Testes executados:
+
+- `.venv/bin/python -m pytest -q` — **507 passed**.
+- `cd desktop/ui && npm run typecheck` — ok.
+- `cd desktop/ui && npm run test:run` — **8 arquivos, 47 passed**.
+- `cd desktop/ui && npm run build` — ok (Vite dist gerado).
+- `cd desktop/ui && npm run check:api` — tipos TS em sincronia.
+- `./ryo-ai` (Tauri dev real com sysroot local) — `ryo-desktop`, WebView e
+  sidecar Python iniciados; `/api/v1/auth/me`, `/api/v1/plugins/catalog` e
+  `/api/v1/plugins/installed` responderam 200.
+
+Problemas/pendências conhecidos:
+
+- Instalador empacotado do desktop (bundle Tauri `.deb`/AppImage/MSI) não foi
+  gerado/validado; a validação nativa foi feita em `tauri dev`.
+- Este ambiente Linux não tem os pacotes `-dev` do sistema com `sudo`; o
+  sysroot local em `~/.local/share/ryo-tauri/sysroot` foi preparado a partir de
+  `.deb`s extraídos. O launcher consome esse sysroot (ou `RYO_TAURI_SYSROOT`),
+  mas não o cria automaticamente.
+- O tema e a sidebar ainda não persistem a preferência de colapso entre
+  sessões (apenas o tema é salvo em `localStorage`).
 
 ## Registro de execução
 
@@ -541,3 +592,6 @@ Problemas/pendências conhecidos:
 | 2026-12-20 | 4 | `cd desktop/ui && npm run typecheck && npm run test:run && npm run build && npm run check:api` | ok (7 arquivos, 41 testes, build ok, tipos em sincronia) |
 | 2026-12-20 | 4 | `cd workers/go && go test ./...` | ok |
 | 2026-12-20 | 4 | `.venv/bin/python -m pytest -q` | 495 passed |
+| 2026-12-20 | 5 | `.venv/bin/python -m pytest -q` | 507 passed |
+| 2026-12-20 | 5 | `cd desktop/ui && npm run typecheck && npm run test:run && npm run build && npm run check:api` | ok (8 arquivos, 47 testes, build ok, tipos em sincronia) |
+| 2026-12-20 | 5 | `./ryo-ai` (Tauri dev real, sysroot local) | `ryo-desktop` + WebView + sidecar; `/api/v1/auth/me` 200 |

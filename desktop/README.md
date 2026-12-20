@@ -78,6 +78,12 @@ normal via `/api/v1/auth/login` e `/api/v1/auth/register`, guarda o token em
 - `freezePrototype: true` e `withGlobalTauri: true` (necessário para a bridge
   atual via `window.__TAURI__.core.invoke`).
 
+O backend aceita automaticamente as origens do shell Tauri (`tauri://localhost`,
+`http://tauri.localhost`, `https://tauri.localhost`) e do Vite dev
+(`http://localhost:5173`/`http://127.0.0.1:5173`), sem depender do valor de
+`RYO_CORS_ORIGINS` no `.env`; as rotas continuam protegidas por token efêmero ou
+JWT.
+
 ## Rodar em desenvolvimento
 
 Atalho recomendado:
@@ -86,8 +92,17 @@ Atalho recomendado:
 ryo-ai
 ```
 
-O comando usa `cargo tauri dev` quando Rust + Tauri CLI estão instalados; sem
-eles, sobe o backend + Vite e abre a interface no navegador.
+O comando `ryo-ai` inicia o app desktop nativo com Tauri (Rust + WebView).
+Ele procura Rust/Cargo e o Tauri CLI (`tauri` ou `cargo tauri`) no `PATH` e
+nos diretórios usuais (`~/.cargo/bin`, nvm), instala `node_modules` se faltar e
+executa `tauri dev`. Se Rust, Tauri CLI ou os pré-requisitos nativos não
+estiverem disponíveis, o comando falha com uma mensagem de orientação — ele
+**não** sobe backend/Vite nem abre o navegador automaticamente.
+
+Em Linux sem os pacotes `-dev` do sistema, o launcher usa automaticamente um
+sysroot local em `~/.local/share/ryo-tauri/sysroot` (ou o caminho indicado em
+`RYO_TAURI_SYSROOT`), configurando `PKG_CONFIG_*`, `LIBRARY_PATH` e
+`LD_LIBRARY_PATH` apenas para o processo Tauri.
 
 Pré-requisitos:
 
@@ -96,10 +111,13 @@ Pré-requisitos:
 - uma chave de provedor de IA no `.env` da raiz (ex.: `API_GROQ`);
 - Rust + Cargo e Tauri CLI v2:
   ```bash
-  cargo install tauri-cli --version "^2"
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+  npm install -g @tauri-apps/cli@^2   # ou: cargo install tauri-cli --version "^2"
   ```
 - dependências de sistema do Tauri (Linux): `libwebkit2gtk-4.1-dev`,
   `libgtk-3-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `build-essential`.
+  Sem `sudo`, é possível extrair os `.deb`s de desenvolvimento em um sysroot
+  local e apontar `RYO_TAURI_SYSROOT` para ele.
 
 Instale as dependências do frontend uma vez:
 
@@ -160,7 +178,35 @@ npm run build          # tsc --noEmit && vite build -> dist/
 Cobertura atual dos testes de UI: parser/consumo SSE (chunks, CRLF,
 multi-linha), cliente da API e erros, bridge Tauri, bootstrap desktop,
 chat/agente em SSE, cancelamento com `AbortController`, aprovação/negação via
-`confirm_tool`, login/registro no navegador, erros HTTP/SSE e modo offline.
+`confirm_tool`, login/registro no navegador, erros HTTP/SSE, modo offline,
+paleta de comandos (`Ctrl/⌘ K`), comandos slash no composer, atalhos de
+teclado, preferências e alternância de tema claro/escuro.
+
+## Interface: inspiração no OpenCode
+
+A UI React do RYO Desktop adota padrões de interação inspirados no app desktop
+do OpenCode, adaptados ao domínio do RYO:
+
+- **Sidebar de áreas de trabalho**: Conversa, Workflows, Marketplace,
+  Agendador e Observabilidade, com colapso (`Ctrl/⌘ B`) e criação de nova
+  conversa.
+- **Paleta de comandos** (`Ctrl/⌘ K` ou `Ctrl/⌘ Shift P`): navegação por
+  seções, busca por palavra-chave, execução de ações de sessão, aparência e
+  sistema.
+- **Comandos slash no composer** (`/`): menu filtrável com `/chat`, `/agent`,
+  `/new`, `/workflows`, `/marketplace`, `/scheduler`, `/observability`,
+  `/settings` e `/theme`, navegável por setas/Tab/Enter/Esc.
+- **Preferências** (`Ctrl/⌘ ,`): alternância entre temas escuro/claro
+  persistida em `localStorage` (`ryo.desktop.theme`) e lista de atalhos.
+- **Tokens de cor por tema**: `desktop/ui/src/styles.css` define variáveis
+  `--color-ryo-*` para tema escuro e sobrescreve em
+  `html[data-theme="light"]`.
+- **Top bar contextual**: área ativa, alternância Chat/Agente, busca de
+  comandos e indicador de status do backend.
+
+Arquivos dedicados: `desktop/ui/src/components/{Sidebar,CommandPalette,SettingsDialog,icons}.tsx`,
+`desktop/ui/src/{navigation,slashCommands}.ts`, e testes em
+`desktop/ui/src/App.commands.test.tsx`.
 
 ## Testar só o backend desktop (sem Tauri)
 
@@ -179,10 +225,11 @@ Testes do contrato desktop (backend + estáticos de Tauri/UI):
 .venv/bin/python -m pytest tests/test_desktop_api.py tests/test_p2_desktop_rust.py
 ```
 
-Sem toolchain Rust/WebKitGTK no ambiente, a compilação nativa não pode ser
-validada localmente; `tests/test_p2_desktop_rust.py` cobre estaticamente
-configuração, CSP, comandos registrados e hooks de build, e a UI é validada
-com Vitest/TypeScript/Vite.
+A compilação nativa em modo dev foi validada neste ambiente com Rust 1.100.1,
+Tauri CLI 2.13.1 e sysroot local em `~/.local/share/ryo-tauri/sysroot`.
+`tests/test_p2_desktop_rust.py` continua cobrindo estaticamente configuração,
+CSP, comandos registrados e hooks de build, e a UI é validada com
+Vitest/TypeScript/Vite.
 
 ## Empacotar (próximos passos)
 
