@@ -10,8 +10,12 @@ import type {
 } from "./api/types";
 import { AuthScreen } from "./components/AuthScreen";
 import { Composer } from "./components/Composer";
+import { MarketplaceView } from "./components/MarketplaceView";
 import { MessageList } from "./components/MessageList";
+import { ObservabilityView } from "./components/ObservabilityView";
+import { SchedulerView } from "./components/SchedulerView";
 import { TopBar } from "./components/TopBar";
+import { WorkflowBuilderView } from "./components/WorkflowBuilderView";
 import { confirmTool, fetchBackendInfo, getTauriInvoke } from "./desktop/bridge";
 import type {
   AuthPhase,
@@ -19,6 +23,7 @@ import type {
   MessageRole,
   Mode,
   Status,
+  Workspace,
 } from "./types";
 
 const TOKEN_STORAGE_KEY = "ryo.desktop.token";
@@ -35,6 +40,7 @@ function isAbortError(err: unknown): boolean {
 export function App() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [mode, setModeState] = useState<Mode>("chat");
+  const [workspace, setWorkspace] = useState<Workspace>("chat");
   const [busy, setBusy] = useState(false);
   const [input, setInput] = useState("");
   const [status, setStatus] = useState<Status>({
@@ -351,22 +357,40 @@ export function App() {
 
   return (
     <div className="flex h-screen flex-col bg-ryo-bg text-ryo-text">
-      <TopBar status={status} mode={mode} onModeChange={setMode} />
-      <MessageList
-        messages={messages}
-        username={username}
-        containerRef={messagesContainerRef}
-      />
-      <Composer
-        value={input}
-        onChange={setInput}
-        onSend={() => {
-          void send();
-        }}
-        busy={busy}
+      <TopBar
+        status={status}
+        workspace={workspace}
+        onWorkspaceChange={setWorkspace}
         mode={mode}
-        textareaRef={textareaRef}
+        onModeChange={setMode}
       />
+      {workspace === "chat" ? (
+        <>
+          <MessageList
+            messages={messages}
+            username={username}
+            containerRef={messagesContainerRef}
+          />
+          <Composer
+            value={input}
+            onChange={setInput}
+            onSend={() => {
+              void send();
+            }}
+            busy={busy}
+            mode={mode}
+            textareaRef={textareaRef}
+          />
+        </>
+      ) : workspace === "workflows" ? (
+        <WorkflowBuilderView client={clientRef.current} />
+      ) : workspace === "marketplace" ? (
+        <MarketplaceView client={clientRef.current} />
+      ) : workspace === "scheduler" ? (
+        <SchedulerView client={clientRef.current} />
+      ) : (
+        <ObservabilityView client={clientRef.current} />
+      )}
     </div>
   );
 }

@@ -387,13 +387,132 @@ Problemas/pendências conhecidos:
 
 ## Fase 4 — Plataforma Extensível
 
-| ID | Tarefa | Status |
-|---|---|---|
-| 4.1 | Plugin SDK | TODO |
-| 4.2 | Marketplace | TODO |
-| 4.3 | Workflow Builder visual | TODO |
-| 4.4 | Observabilidade/OpenTelemetry | TODO |
-| 4.5 | Scheduler persistente | TODO |
+| ID | Tarefa | Status | Depende de | Evidência |
+|---|---|---|---|---|
+| 4.1 | Plugin SDK | DONE | Fases 1–2 | `core/plugin/{errors,manifest,sdk,loader,manager,module}.py` (manifesto estrito, semver, capacidades fechadas, RBAC declarado, digest SHA-256, instalação local gerenciada, execução de código fail-closed via `PLUGINS_ALLOW_CODE`, ferramentas namespaced `plugin.<id>.<tool>`, rollback e eventos); plugin builtin `plugins/builtin/text-toolkit/` (`word_count`, `slugify`); `core/database/repositories/plugin_repository.py`; `tests/test_p4_platform.py` |
+| 4.2 | Marketplace | DONE | 4.1 | `core/plugin/marketplace.py` (catálogo, busca por query/capacidade, compatibilidade, instalados); rotas `api/routes/plugins.py` (`/plugins/catalog`, `/installed`, `/install`, enable/disable/uninstall) com RBAC e mapeamento de erros; UI `desktop/ui/src/components/MarketplaceView.tsx`; `tests/test_p4_api.py`, `desktop/ui/src/components/Phase4Views.test.tsx` |
+| 4.3 | Workflow Builder visual | DONE | 4.1, Fase 1 | `core/workflow/service.py` (normalização, validação de passos/DAG por Kahn, CRUD, execução e histórico); `core/database/repositories/workflow_repository.py`; rotas `api/routes/workflows.py`; UI `desktop/ui/src/components/WorkflowBuilderView.tsx` (canvas com posições absolutas, arestas SVG, arraste, edição de passos, dependências, validação, salvar/executar/excluir e histórico); 48 testes de plataforma + 6 de API |
+| 4.4 | Observabilidade/OpenTelemetry | DONE | 4.1 | `core/observability/{tracing,metrics,instrumentation,module}.py` (W3C Trace Context, spans/eventos/status, exportadores JSONL e OTLP/HTTP JSON, métricas Prometheus em memória, cardinalidade limitada, instrumentação de runtime/ferramentas/workflows/event bus/HTTP); `api/observability_middleware.py`; rotas `api/routes/observability.py`; UI `ObservabilityView.tsx`; `tests/test_p4_observability.py`, `tests/test_p4_api.py` |
+| 4.5 | Scheduler persistente | DONE | 4.3 | `core/scheduler/{schedule,service,module}.py` (jobs `interval`/`cron`/`once`, parser cron próprio, claim atômico, recuperação de execuções interrompidas, workers, health, API legada preservada); `core/database/repositories/scheduler_repository.py`; tabelas `scheduler_jobs`/`scheduler_job_runs`; rotas `api/routes/scheduler.py`; UI `SchedulerView.tsx`; `tests/test_p4_scheduler.py`, `tests/test_p4_api.py` |
+
+### 4.1 Plugin SDK
+
+- Manifesto validado de forma estrita: ID, versão semver, entrypoint dentro do
+  pacote, compatibilidade de plataforma, capacidades fechadas
+  (`tools:register`, `events:subscribe`), permissões RBAC declaradas, metadados
+  e digest SHA-256 do pacote.
+- Instalação em diretório gerenciado (`PLUGINS_DIR`, padrão `plugins_installed`)
+  com registro persistido em SQLite, ativação com rollback em caso de falha e
+  eventos `PLUGIN_*`.
+- Execução de código carregado é fail-closed (`PLUGINS_ALLOW_CODE=true` para
+  habilitar); ferramentas são namespaced (`plugin.<id>.<tool>`) e passam pelo
+  `ToolRegistry`/RBAC existentes. Plugin builtin `text-toolkit` fornece
+  `word_count` e `slugify` reais.
+
+### 4.2 Marketplace
+
+- Catálogo local com busca por texto e capacidade, indicação de compatibilidade
+  e estado instalado/ativo.
+- API `/api/v1/plugins` com permissões `plugins:read` e `plugins:manage`,
+  respostas tipadas e erros canônicos; instalação/ativação/desativação/remoção
+  refletem nos recursos do plugin e no catálogo.
+- UI Marketplace permite buscar, filtrar por capacidade, instalar plugins
+  compatíveis, ativar/desativar e desinstalar, exibindo erros e avisos.
+
+### 4.3 Workflow Builder visual
+
+- `WorkflowService` valida nome, passos, IDs, dependências e ciclos (Kahn)
+  antes de persistir ou executar; posições x/y são normalizadas e arredondadas,
+  com limites de tentativas e timeout.
+- API `/api/v1/workflows` oferece CRUD, validação prévia, execução e histórico
+  de execuções, com isolamento por usuário (admin acessa todos).
+- UI exibe canvas com grade, nós arrastáveis e arestas de dependência,
+  editor de tipo de passo/ferramenta/argumentos JSON/dependências/condição/
+  tentativas/timeout, validação, salvamento, execução com resultado detalhado,
+  histórico e exclusão.
+
+### 4.4 Observabilidade/OpenTelemetry
+
+- Tracing próprio compatível com W3C Trace Context (`traceparent`) com
+  propagação local/remota, spans hierárquicos, atributos, eventos, status e
+  exportadores em memória, JSONL e OTLP/HTTP JSON (envio em lote/background).
+- Métricas leves em memória para contadores, gauges e histogramas, com limites
+  de cardinalidade e renderização Prometheus (`/metrics`).
+- Middleware ASGI adiciona `x-trace-id`/`traceparent`, mede requisições HTTP e
+  instrumenta runtime de agentes, ferramentas, workflows, event bus e scheduler.
+- API `/api/v1/observability` expõe resumo, traces (filtros e detalhe) e
+  métricas; UI mostra resumo, traces filtráveis com detalhe de spans/eventos e
+  tabela de métricas.
+
+### 4.5 Scheduler persistente
+
+- Tabelas `scheduler_jobs` e `scheduler_job_runs` com agendamentos `interval`,
+  `cron` (parser próprio com dia da semana 0–7) e `once`, claim atômico de
+  jobs, pool de workers, recuperação de execuções interrompidas e contadores de
+  sucesso/falha.
+- API `/api/v1/scheduler` oferece CRUD de jobs, execução imediata, histórico de
+  execuções e health; validação de workflow e isolamento por usuário;
+  `WorkflowScheduler` legado mantido para compatibilidade.
+- UI Agendador exibe saúde do serviço, criação de jobs (workflow, intervalo,
+  cron ou execução única), lista com executar agora/ativar-desativar/ver
+  execuções/remover e histórico de execuções.
+
+### Evidências da Fase 4
+
+Arquivos criados:
+
+- Plugins: `core/plugin/{errors,manifest,sdk,loader,marketplace,manager,module}.py`,
+  `plugins/builtin/text-toolkit/{plugin.json,plugin.py}`,
+  `core/database/repositories/plugin_repository.py`.
+- Workflows: `core/workflow/service.py`,
+  `core/database/repositories/workflow_repository.py`.
+- Scheduler: `core/scheduler/{errors,schedule,service,module,__init__}.py`,
+  `core/database/repositories/scheduler_repository.py`.
+- Observabilidade: `core/observability/{__init__,tracing,metrics,instrumentation,module}.py`,
+  `api/observability_middleware.py`.
+- API: `api/routes/{plugins,workflows,scheduler,observability}.py`.
+- UI: `desktop/ui/src/components/{MarketplaceView,WorkflowBuilderView,SchedulerView,ObservabilityView}.tsx`.
+- Testes: `tests/test_p4_platform.py`, `tests/test_p4_scheduler.py`,
+  `tests/test_p4_observability.py`, `tests/test_p4_api.py`,
+  `desktop/ui/src/api/client.phase4.test.ts`,
+  `desktop/ui/src/components/Phase4Views.test.tsx`,
+  `desktop/ui/src/App.phase4.test.tsx`.
+
+Arquivos modificados relevantes:
+
+- `core/{__init__,config,events}.py`,
+  `core/database/{schema,module,seed}.py`,
+  `core/agent/{runtime,executor}.py`, `core/workflow/{__init__,definition,executor,module}.py`.
+- `api/{routes/__init__,schemas,server}.py`, `docs/openapi.json`,
+  `desktop/ui/src/{App.tsx,types.ts,styles.css}`, `desktop/ui/src/api/{client,types,schema.d.ts}`.
+- `desktop/ui/src/components/TopBar.tsx`, `tests/test_p1_security.py`.
+
+Testes executados:
+
+- `.venv/bin/python -m pytest tests/test_p4_platform.py -q` — **48 passed**.
+- `.venv/bin/python -m pytest tests/test_p4_scheduler.py -q` — **13 passed**.
+- `.venv/bin/python -m pytest tests/test_p4_observability.py -q` — **16 passed**.
+- `.venv/bin/python -m pytest tests/test_p4_api.py -q` — **6 passed**.
+- `.venv/bin/python scripts/export_openapi.py --check` — contrato em sincronia
+  (66 paths, 97 schemas, versão 3.0.0).
+- `.venv/bin/python -m pytest -q` — **495 passed**.
+- `cd desktop/ui && npm run typecheck && npm run test:run && npm run build && npm run check:api` — ok (7 arquivos, 41 testes; build Vite ok; tipos em sincronia).
+- `cd workers/go && go test ./...` — `ok github.com/ryo-ai/ryo/workers/contracts`.
+- `.venv/bin/python -m compileall -q core api scripts tests` — ok.
+
+Problemas/pendências conhecidos:
+
+- Observabilidade usa implementação própria compatível com W3C/OTLP JSON
+  (sem `opentelemetry.sdk` instalado); exportação OTLP foi validada com
+  servidor local de teste, não contra coletor externo real.
+- Scheduler e plugins são in-process (threads); não há coordenação distribuída
+  entre múltiplas instâncias do backend.
+- Execução de código de plugins permanece desabilitada por padrão; o catálogo
+  builtin é local e ainda não há repositório remoto/assinatura de terceiros.
+- Compilação nativa Tauri/Rust, WebView real e instalador empacotado continuam
+  não validados neste ambiente (pendência 2.3.1 permanece `BLOCKED`).
+- ChromaDB/PostgreSQL/pgvector/`sentence-transformers` continuam ausentes no
+  ambiente (pendências da Fase 1 permanecem registradas).
 
 ## Registro de execução
 
@@ -417,3 +536,8 @@ Problemas/pendências conhecidos:
 | 2026-12-19 | 3 | `cd desktop/ui && npm run typecheck && npm run test:run && npm run build && npm run check:api` | ok (28 testes, build ok, tipos em sincronia) |
 | 2026-12-19 | 3 | `cd workers/go && go test ./...` | ok |
 | 2026-12-19 | 3 | `.venv/bin/python -m pytest -q` | 412 passed |
+| 2026-12-20 | 4 | `.venv/bin/python -m pytest tests/test_p4_platform.py tests/test_p4_scheduler.py tests/test_p4_observability.py tests/test_p4_api.py -q` | 83 passed (48+13+16+6) |
+| 2026-12-20 | 4 | `.venv/bin/python scripts/export_openapi.py --check` | em sincronia (66 paths, 97 schemas) |
+| 2026-12-20 | 4 | `cd desktop/ui && npm run typecheck && npm run test:run && npm run build && npm run check:api` | ok (7 arquivos, 41 testes, build ok, tipos em sincronia) |
+| 2026-12-20 | 4 | `cd workers/go && go test ./...` | ok |
+| 2026-12-20 | 4 | `.venv/bin/python -m pytest -q` | 495 passed |

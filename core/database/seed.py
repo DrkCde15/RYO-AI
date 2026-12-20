@@ -49,6 +49,14 @@ PERMISSIONS: list[tuple[str, str, str]] = [
     ("integrations", "configure", "Configurar integrações"),
     ("system", "update", "Atualizar sistema"),
     ("system", "config", "Modificar configurações"),
+    ("plugins", "read", "Visualizar catálogo e plugins instalados"),
+    ("plugins", "manage", "Instalar, ativar, desativar e desinstalar plugins"),
+    ("workflows", "read", "Visualizar workflows"),
+    ("workflows", "write", "Criar, editar e excluir workflows"),
+    ("workflows", "execute", "Executar workflows"),
+    ("scheduler", "read", "Visualizar agendamentos e execuções"),
+    ("scheduler", "manage", "Criar, editar, executar e remover agendamentos"),
+    ("observability", "read", "Consultar traces e métricas"),
 ]
 
 _ADMIN = {f"{r}:{a}" for r, a, _ in PERMISSIONS}
@@ -56,15 +64,18 @@ _TECH = {p for p in _ADMIN if not p.startswith("admin:")}
 _SECURITY = {
     "chat:send", "chat:read", "agent:execute", "tools:list", "tools:use",
     "files:read", "admin:audit", "documents:read", "rag:search", "rag:index",
+    "plugins:read", "workflows:read", "scheduler:read", "observability:read",
 }
 _DEPARTMENT = {
     "chat:send", "chat:read", "tools:list", "tools:use", "files:read",
     "documents:upload", "documents:read", "documents:generate",
     "rag:search", "rag:index",
+    "plugins:read", "workflows:read", "workflows:write", "workflows:execute",
 }
 _BASICO = {
     "chat:send", "chat:read", "tools:list", "files:read",
     "documents:read", "rag:search",
+    "plugins:read", "workflows:read", "workflows:write", "workflows:execute",
 }
 
 ROLE_PERMISSIONS: dict[str, set[str]] = {

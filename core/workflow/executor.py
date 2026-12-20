@@ -41,6 +41,30 @@ class WorkflowExecutor:
         return self._secure_executor
 
     def execute(self, workflow: Workflow) -> Workflow:
+        from core.observability.instrumentation import counter, histogram, traced
+
+        started = time.monotonic()
+        attrs = {
+            "workflow.id": workflow.id,
+            "workflow.name": workflow.name,
+            "workflow.username": workflow.username,
+            "workflow.steps": len(workflow.steps),
+        }
+        with traced("workflow.execute", attrs) as span:
+            result = self._execute_impl(workflow)
+            duration = time.monotonic() - started
+            status_value = result.status.value
+            if span is not None:
+                span.set_attribute("workflow.status", status_value)
+                span.set_attribute("workflow.run_id", result.run_id or result.id)
+                if result.status == WorkflowStatus.FAILED:
+                    errors = "; ".join(s.error for s in result.steps if s.error)
+                    span.set_status("error", errors[:500] or "workflow failed")
+            counter("workflow_executions_total", labels={"status": status_value})
+            histogram("workflow_execution_duration_seconds", duration)
+            return result
+
+    def _execute_impl(self, workflow: Workflow) -> Workflow:
         workflow.status = WorkflowStatus.RUNNING
         workflow.created_at = datetime.utcnow().isoformat()
 
@@ -133,7 +157,7 @@ class WorkflowExecutor:
             ctx,
             step_index=step_index,
             task_id=workflow.id,
-            run_id=workflow.id,
+            run_id=workflow.run_id or workflow.id,
         )
         step.result = result.observation
         if result.status != "success":

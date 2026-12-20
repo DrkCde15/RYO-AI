@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from database.sqlite.schema import garantir_banco
 from database.sqlite.migrations import run_migrations
 from api.openapi import install_openapi
+from api.observability_middleware import ObservabilityMiddleware
 from api.routes import router
 from api.schemas import HealthResponse
 
@@ -26,7 +27,11 @@ async def lifespan(app: FastAPI):
     from api.desktop_auth import ensure_desktop_user
 
     ensure_desktop_user()
-    yield
+    try:
+        yield
+    finally:
+        container.event_bus.publish(Event("app.shutdown", {"entry": "api"}))
+        container.stop_modules()
 
 
 app = FastAPI(
@@ -54,8 +59,9 @@ app.add_middleware(
     allow_origins=_origins,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type"],
+    allow_headers=["Authorization", "Content-Type", "traceparent"],
 )
+app.add_middleware(ObservabilityMiddleware)
 
 install_openapi(app)
 app.include_router(router, prefix="/api/v1")

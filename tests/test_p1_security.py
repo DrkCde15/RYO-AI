@@ -34,11 +34,11 @@ class TestSeedERBAC:
 
         repo = BaseRepository()
         assert repo.count("roles") == 8
-        assert repo.count("permissions") == 22
+        assert repo.count("permissions") == 30
         assert repo.count("role_permissions") > 0
 
         ensure_seed()
-        assert repo.count("role_permissions") == 97
+        assert repo.count("role_permissions") == 137
 
     def test_permissoes_por_papel(self, db):
         from core.database.repository import BaseRepository

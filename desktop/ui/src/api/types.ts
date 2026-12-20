@@ -33,6 +33,35 @@ export type SupervisorSubtaskInfo = Schema["SupervisorSubtaskInfo"];
 export type SupervisorStreamStartEvent = Schema["SupervisorStreamStartEvent"];
 export type SupervisorStreamDoneEvent = Schema["SupervisorStreamDoneEvent"];
 
+export type MessageResponse = Schema["MessageResponse"];
+
+export type PluginCatalogEntry = Schema["PluginCatalogEntry"];
+export type PluginInstallRequest = Schema["PluginInstallRequest"];
+export type PluginInstallationResponse = Schema["PluginInstallationResponse"];
+
+export type WorkflowStepPosition = Schema["WorkflowStepPosition"];
+export type WorkflowStepDefinition = Schema["WorkflowStepDefinition"];
+export type WorkflowCreateRequest = Schema["WorkflowCreateRequest"];
+export type WorkflowUpdateRequest = Schema["WorkflowUpdateRequest"];
+export type WorkflowValidateRequest = Schema["WorkflowValidateRequest"];
+export type WorkflowValidationIssue = Schema["WorkflowValidationIssue"];
+export type WorkflowValidationResponse = Schema["WorkflowValidationResponse"];
+export type WorkflowResponse = Schema["WorkflowResponse"];
+export type WorkflowStepRunResult = Schema["WorkflowStepRunResult"];
+export type WorkflowRunResponse = Schema["WorkflowRunResponse"];
+
+export type SchedulerJobCreateRequest = Schema["SchedulerJobCreateRequest"];
+export type SchedulerJobUpdateRequest = Schema["SchedulerJobUpdateRequest"];
+export type SchedulerJobResponse = Schema["SchedulerJobResponse"];
+export type SchedulerJobRunResponse = Schema["SchedulerJobRunResponse"];
+export type SchedulerHealthResponse = Schema["SchedulerHealthResponse"];
+
+export type ObservabilitySummaryResponse = Schema["ObservabilitySummaryResponse"];
+export type ObservabilitySpanResponse = Schema["ObservabilitySpanResponse"];
+export type ObservabilityTracesResponse = Schema["ObservabilityTracesResponse"];
+export type ObservabilityMetricResponse = Schema["ObservabilityMetricResponse"];
+export type ObservabilityMetricsResponse = Schema["ObservabilityMetricsResponse"];
+
 export interface ChatEventMap {
   start: ChatStreamStartEvent;
   token: ChatStreamTokenEvent;

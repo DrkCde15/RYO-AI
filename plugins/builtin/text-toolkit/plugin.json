@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "id": "text-toolkit",
+  "name": "Text Toolkit",
+  "version": "1.0.0",
+  "description": "Ferramentas leves de texto: contagem de palavras/caracteres e slugificação.",
+  "author": "RYO",
+  "license": "MIT",
+  "homepage": "",
+  "tags": ["texto", "produtividade"],
+  "capabilities": ["tools:register"],
+  "permissions": ["tools:use"],
+  "entrypoint": "plugin:Plugin",
+  "min_platform_version": "4.0.0"
+}

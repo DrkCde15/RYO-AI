@@ -6,10 +6,28 @@ import type {
   ChatEventMap,
   ChatRequestPayload,
   EventHandlers,
+  MessageResponse,
+  ObservabilityMetricsResponse,
+  ObservabilitySummaryResponse,
+  ObservabilityTracesResponse,
+  PluginCatalogEntry,
+  PluginInstallationResponse,
+  PluginInstallRequest,
   RegisterRequest,
   RegisterResponse,
+  SchedulerHealthResponse,
+  SchedulerJobCreateRequest,
+  SchedulerJobResponse,
+  SchedulerJobRunResponse,
+  SchedulerJobUpdateRequest,
   TokenResponse,
   UserInfo,
+  WorkflowCreateRequest,
+  WorkflowResponse,
+  WorkflowRunResponse,
+  WorkflowUpdateRequest,
+  WorkflowValidateRequest,
+  WorkflowValidationResponse,
 } from "./types";
 
 export interface ConnectionConfig {
@@ -46,6 +64,18 @@ export function normalizeBaseUrl(baseUrl: string): string {
 
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
+}
+
+function buildQuery(
+  params: Record<string, string | number | null | undefined>,
+): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === null || value === undefined || value === "") continue;
+    search.set(key, String(value));
+  }
+  const query = search.toString();
+  return query ? `?${query}` : "";
 }
 
 export class ApiClient {
@@ -175,6 +205,213 @@ export class ApiClient {
       payload,
       handlers as SSEHandlers,
       signal,
+    );
+  }
+
+  // --- Fase 4: plugins/marketplace -------------------------------------
+
+  listPluginsCatalog(options: {
+    query?: string;
+    capability?: string;
+  } = {}): Promise<PluginCatalogEntry[]> {
+    const query = buildQuery({
+      query: options.query,
+      capability: options.capability,
+    });
+    return this.json<PluginCatalogEntry[]>(`/api/v1/plugins/catalog${query}`);
+  }
+
+  listInstalledPlugins(): Promise<PluginInstallationResponse[]> {
+    return this.json<PluginInstallationResponse[]>(
+      "/api/v1/plugins/installed",
+    );
+  }
+
+  getInstalledPlugin(pluginId: string): Promise<PluginInstallationResponse> {
+    return this.json<PluginInstallationResponse>(
+      `/api/v1/plugins/installed/${encodeURIComponent(pluginId)}`,
+    );
+  }
+
+  installPlugin(
+    payload: PluginInstallRequest,
+  ): Promise<PluginInstallationResponse> {
+    return this.json<PluginInstallationResponse>("/api/v1/plugins/install", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  enablePlugin(pluginId: string): Promise<PluginInstallationResponse> {
+    return this.json<PluginInstallationResponse>(
+      `/api/v1/plugins/${encodeURIComponent(pluginId)}/enable`,
+      { method: "POST" },
+    );
+  }
+
+  disablePlugin(pluginId: string): Promise<PluginInstallationResponse> {
+    return this.json<PluginInstallationResponse>(
+      `/api/v1/plugins/${encodeURIComponent(pluginId)}/disable`,
+      { method: "POST" },
+    );
+  }
+
+  uninstallPlugin(pluginId: string): Promise<MessageResponse> {
+    return this.json<MessageResponse>(
+      `/api/v1/plugins/${encodeURIComponent(pluginId)}`,
+      { method: "DELETE" },
+    );
+  }
+
+  // --- Fase 4: workflows ------------------------------------------------
+
+  listWorkflows(): Promise<WorkflowResponse[]> {
+    return this.json<WorkflowResponse[]>("/api/v1/workflows");
+  }
+
+  validateWorkflow(
+    payload: WorkflowValidateRequest,
+  ): Promise<WorkflowValidationResponse> {
+    return this.json<WorkflowValidationResponse>("/api/v1/workflows/validate", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  createWorkflow(payload: WorkflowCreateRequest): Promise<WorkflowResponse> {
+    return this.json<WorkflowResponse>("/api/v1/workflows", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  getWorkflow(workflowId: string): Promise<WorkflowResponse> {
+    return this.json<WorkflowResponse>(
+      `/api/v1/workflows/${encodeURIComponent(workflowId)}`,
+    );
+  }
+
+  updateWorkflow(
+    workflowId: string,
+    payload: WorkflowUpdateRequest,
+  ): Promise<WorkflowResponse> {
+    return this.json<WorkflowResponse>(
+      `/api/v1/workflows/${encodeURIComponent(workflowId)}`,
+      { method: "PUT", body: JSON.stringify(payload) },
+    );
+  }
+
+  deleteWorkflow(workflowId: string): Promise<MessageResponse> {
+    return this.json<MessageResponse>(
+      `/api/v1/workflows/${encodeURIComponent(workflowId)}`,
+      { method: "DELETE" },
+    );
+  }
+
+  runWorkflow(workflowId: string): Promise<WorkflowRunResponse> {
+    return this.json<WorkflowRunResponse>(
+      `/api/v1/workflows/${encodeURIComponent(workflowId)}/run`,
+      { method: "POST" },
+    );
+  }
+
+  listWorkflowRuns(workflowId: string): Promise<WorkflowRunResponse[]> {
+    return this.json<WorkflowRunResponse[]>(
+      `/api/v1/workflows/${encodeURIComponent(workflowId)}/runs`,
+    );
+  }
+
+  // --- Fase 4: scheduler ------------------------------------------------
+
+  listSchedulerJobs(): Promise<SchedulerJobResponse[]> {
+    return this.json<SchedulerJobResponse[]>("/api/v1/scheduler/jobs");
+  }
+
+  createSchedulerJob(
+    payload: SchedulerJobCreateRequest,
+  ): Promise<SchedulerJobResponse> {
+    return this.json<SchedulerJobResponse>("/api/v1/scheduler/jobs", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  getSchedulerJob(jobId: string): Promise<SchedulerJobResponse> {
+    return this.json<SchedulerJobResponse>(
+      `/api/v1/scheduler/jobs/${encodeURIComponent(jobId)}`,
+    );
+  }
+
+  updateSchedulerJob(
+    jobId: string,
+    payload: SchedulerJobUpdateRequest,
+  ): Promise<SchedulerJobResponse> {
+    return this.json<SchedulerJobResponse>(
+      `/api/v1/scheduler/jobs/${encodeURIComponent(jobId)}`,
+      { method: "PATCH", body: JSON.stringify(payload) },
+    );
+  }
+
+  deleteSchedulerJob(jobId: string): Promise<MessageResponse> {
+    return this.json<MessageResponse>(
+      `/api/v1/scheduler/jobs/${encodeURIComponent(jobId)}`,
+      { method: "DELETE" },
+    );
+  }
+
+  runSchedulerJobNow(jobId: string): Promise<SchedulerJobRunResponse> {
+    return this.json<SchedulerJobRunResponse>(
+      `/api/v1/scheduler/jobs/${encodeURIComponent(jobId)}/run`,
+      { method: "POST" },
+    );
+  }
+
+  listSchedulerJobRuns(jobId: string): Promise<SchedulerJobRunResponse[]> {
+    return this.json<SchedulerJobRunResponse[]>(
+      `/api/v1/scheduler/jobs/${encodeURIComponent(jobId)}/runs`,
+    );
+  }
+
+  getSchedulerHealth(): Promise<SchedulerHealthResponse> {
+    return this.json<SchedulerHealthResponse>("/api/v1/scheduler/health");
+  }
+
+  // --- Fase 4: observabilidade -----------------------------------------
+
+  getObservabilitySummary(): Promise<ObservabilitySummaryResponse> {
+    return this.json<ObservabilitySummaryResponse>(
+      "/api/v1/observability/summary",
+    );
+  }
+
+  listObservabilityTraces(options: {
+    trace_id?: string;
+    name?: string;
+    status?: string;
+    limit?: number;
+  } = {}): Promise<ObservabilityTracesResponse> {
+    const query = buildQuery({
+      trace_id: options.trace_id,
+      name: options.name,
+      status: options.status,
+      limit: options.limit,
+    });
+    return this.json<ObservabilityTracesResponse>(
+      `/api/v1/observability/traces${query}`,
+    );
+  }
+
+  getObservabilityTrace(
+    traceId: string,
+  ): Promise<ObservabilityTracesResponse> {
+    return this.json<ObservabilityTracesResponse>(
+      `/api/v1/observability/traces/${encodeURIComponent(traceId)}`,
+    );
+  }
+
+  getObservabilityMetrics(): Promise<ObservabilityMetricsResponse> {
+    return this.json<ObservabilityMetricsResponse>(
+      "/api/v1/observability/metrics",
     );
   }
 }

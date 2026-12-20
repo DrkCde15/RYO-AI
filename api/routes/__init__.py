@@ -8,6 +8,10 @@ from api.routes.rag import router as rag_router
 from api.routes.documents import router as documents_router
 from api.routes.github import router as github_router
 from api.routes.gitlab import router as gitlab_router
+from api.routes.plugins import router as plugins_router
+from api.routes.workflows import router as workflows_router
+from api.routes.scheduler import router as scheduler_router
+from api.routes.observability import router as observability_router
 from api.schemas import MessageResponse
 
 router = APIRouter()
@@ -20,6 +24,12 @@ router.include_router(rag_router, prefix="/rag", tags=["RAG - Busca Semântica"]
 router.include_router(documents_router, prefix="/documents", tags=["Geração de Documentos"])
 router.include_router(github_router, prefix="/github", tags=["Integração GitHub"])
 router.include_router(gitlab_router, prefix="/gitlab", tags=["Integração GitLab"])
+router.include_router(plugins_router, prefix="/plugins", tags=["Plugins e Marketplace"])
+router.include_router(workflows_router, prefix="/workflows", tags=["Workflows"])
+router.include_router(scheduler_router, prefix="/scheduler", tags=["Scheduler"])
+router.include_router(
+    observability_router, prefix="/observability", tags=["Observabilidade"]
+)
 
 
 @router.get("/routes", response_model=MessageResponse)

@@ -1,5 +1,12 @@
 export type Mode = "chat" | "agent";
 
+export type Workspace =
+  | "chat"
+  | "workflows"
+  | "marketplace"
+  | "scheduler"
+  | "observability";
+
 export type MessageRole = "user" | "assistant" | "system" | "error";
 
 export interface Message {

@@ -196,6 +196,52 @@ class Executor:
         task_id: str = "",
         run_id: str = "",
     ) -> ToolResult:
+        from core.observability.instrumentation import counter, histogram, traced
+
+        started = time.monotonic()
+        attrs = {
+            "tool.name": tool_name,
+            "tool.username": ctx.username,
+            "tool.step_index": step_index,
+            "tool.run_id": run_id or ctx.run_id or "",
+        }
+        with traced("tool.execute", attrs) as span:
+            result = self._execute_step_impl(
+                tool_name,
+                args,
+                ctx,
+                step_index=step_index,
+                task_id=task_id,
+                run_id=run_id,
+            )
+            duration_seconds = time.monotonic() - started
+            if span is not None:
+                span.set_attribute("tool.status", result.status)
+                span.set_attribute("tool.state", result.state.value)
+                span.set_attribute("tool.duration_ms", round(result.duration_ms, 3))
+                if result.execution_id:
+                    span.set_attribute("tool.execution_id", result.execution_id)
+                if result.status != "success":
+                    span.set_status("error", result.error or result.status)
+            labels = {"tool": tool_name, "status": result.status}
+            counter("tool_executions_total", labels=labels)
+            histogram(
+                "tool_execution_duration_seconds",
+                duration_seconds,
+                {"tool": tool_name},
+            )
+            return result
+
+    def _execute_step_impl(
+        self,
+        tool_name: str,
+        args: dict[str, Any],
+        ctx: ToolContext,
+        *,
+        step_index: int = 0,
+        task_id: str = "",
+        run_id: str = "",
+    ) -> ToolResult:
         started = time.monotonic()
         effective_run_id = run_id or ctx.run_id or "adhoc"
         effective_task_id = task_id or ctx.task_id or ""

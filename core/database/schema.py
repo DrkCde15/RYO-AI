@@ -303,6 +303,91 @@ def get_all_tables() -> list[str]:
             FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
         )
         """,
+        # --- Fase 4: Workflows persistidos (Workflow Builder) ---
+        """
+        CREATE TABLE IF NOT EXISTS workflows (
+            id TEXT PRIMARY KEY,
+            username TEXT NOT NULL,
+            name TEXT NOT NULL,
+            description TEXT DEFAULT '',
+            definition_json TEXT NOT NULL,
+            version INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS workflow_runs (
+            id TEXT PRIMARY KEY,
+            workflow_id TEXT NOT NULL,
+            username TEXT NOT NULL,
+            status TEXT NOT NULL,
+            started_at TEXT NOT NULL,
+            finished_at TEXT DEFAULT '',
+            duration_ms REAL DEFAULT 0,
+            steps_json TEXT DEFAULT '[]',
+            context_json TEXT DEFAULT '{}',
+            error TEXT DEFAULT '',
+            FOREIGN KEY (workflow_id) REFERENCES workflows(id)
+                ON DELETE CASCADE ON UPDATE CASCADE
+        )
+        """,
+        # --- Fase 4: Marketplace de plugins ---
+        """
+        CREATE TABLE IF NOT EXISTS plugin_installations (
+            plugin_id TEXT PRIMARY KEY,
+            version TEXT NOT NULL,
+            manifest_json TEXT NOT NULL,
+            digest TEXT NOT NULL,
+            package_path TEXT NOT NULL,
+            enabled INTEGER NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'installed',
+            error TEXT DEFAULT '',
+            installed_by TEXT NOT NULL,
+            installed_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )
+        """,
+        # --- Fase 4: Scheduler persistente ---
+        """
+        CREATE TABLE IF NOT EXISTS scheduler_jobs (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            username TEXT NOT NULL,
+            job_type TEXT NOT NULL DEFAULT 'workflow',
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            schedule_kind TEXT NOT NULL,
+            cron_expression TEXT DEFAULT '',
+            interval_seconds INTEGER DEFAULT 0,
+            run_at TEXT DEFAULT '',
+            enabled INTEGER NOT NULL DEFAULT 1,
+            status TEXT NOT NULL DEFAULT 'active',
+            next_run_at TEXT NOT NULL,
+            last_run_at TEXT DEFAULT '',
+            last_status TEXT DEFAULT '',
+            last_error TEXT DEFAULT '',
+            run_count INTEGER NOT NULL DEFAULT 0,
+            failure_count INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS scheduler_job_runs (
+            id TEXT PRIMARY KEY,
+            job_id TEXT NOT NULL,
+            username TEXT NOT NULL,
+            status TEXT NOT NULL,
+            scheduled_for TEXT DEFAULT '',
+            started_at TEXT NOT NULL,
+            finished_at TEXT DEFAULT '',
+            duration_ms REAL DEFAULT 0,
+            result TEXT DEFAULT '',
+            error TEXT DEFAULT '',
+            FOREIGN KEY (job_id) REFERENCES scheduler_jobs(id)
+                ON DELETE CASCADE ON UPDATE CASCADE
+        )
+        """,
     ]
 
 
@@ -333,6 +418,13 @@ def get_all_indexes() -> list[str]:
         "CREATE INDEX IF NOT EXISTS idx_tenants_slug ON tenants(slug)",
         "CREATE INDEX IF NOT EXISTS idx_tenant_members_tenant ON tenant_members(tenant_id)",
         "CREATE INDEX IF NOT EXISTS idx_tenant_members_user ON tenant_members(username)",
+        "CREATE INDEX IF NOT EXISTS idx_workflows_user ON workflows(username, updated_at)",
+        "CREATE INDEX IF NOT EXISTS idx_workflow_runs_workflow ON workflow_runs(workflow_id, started_at)",
+        "CREATE INDEX IF NOT EXISTS idx_workflow_runs_user ON workflow_runs(username, started_at)",
+        "CREATE INDEX IF NOT EXISTS idx_plugin_installations_status ON plugin_installations(status)",
+        "CREATE INDEX IF NOT EXISTS idx_scheduler_jobs_due ON scheduler_jobs(enabled, status, next_run_at)",
+        "CREATE INDEX IF NOT EXISTS idx_scheduler_jobs_user ON scheduler_jobs(username, created_at)",
+        "CREATE INDEX IF NOT EXISTS idx_scheduler_runs_job ON scheduler_job_runs(job_id, started_at)",
     ]
 
 

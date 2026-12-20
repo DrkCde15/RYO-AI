@@ -78,6 +78,24 @@ class Settings(BaseSettings):
     mcp_allow_anonymous: bool = False
     sandbox_allow_local: bool = False
 
+    # Fase 4 — Plugin SDK / Marketplace
+    plugins_allow_code: bool = False
+    plugins_dir: str = ""
+    plugins_builtin_dir: str = ""
+
+    # Fase 4 — Scheduler persistente
+    scheduler_poll_interval_seconds: float = 1.0
+    scheduler_max_workers: int = 4
+
+    # Fase 4 — Observabilidade / OpenTelemetry
+    observability_enabled: bool = True
+    observability_service_name: str = "ryo-api"
+    observability_exporter: str = "memory"
+    observability_jsonl_path: str = ""
+    observability_otlp_endpoint: str = ""
+    observability_max_spans: int = 1000
+    observability_max_metric_series: int = 1000
+
 
 _settings: Optional[Settings] = None
 

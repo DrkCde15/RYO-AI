@@ -75,6 +75,13 @@ class DatabaseModule(Module):
             DocumentRepository, DocumentChunkRepository,
             CodeAnalysisRepository, IntegrationRepository,
         )
+        from core.database.repositories.plugin_repository import PluginRepository
+        from core.database.repositories.workflow_repository import (
+            WorkflowRepository, WorkflowRunRepository,
+        )
+        from core.database.repositories.scheduler_repository import (
+            SchedulerRepository,
+        )
 
         regs = {
             "user_repository": UserRepository,
@@ -93,6 +100,10 @@ class DatabaseModule(Module):
             "tool_execution_repository": ToolExecutionRepository,
             "shared_memory_repository": SharedMemoryRepository,
             "checkpoint_repository": CheckpointRepository,
+            "workflow_repository": WorkflowRepository,
+            "workflow_run_repository": WorkflowRunRepository,
+            "plugin_repository": PluginRepository,
+            "scheduler_repository": SchedulerRepository,
         }
         for name, cls in regs.items():
             self.container.register(name, cls())

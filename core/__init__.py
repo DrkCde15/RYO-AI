@@ -97,6 +97,9 @@ def init_core(reload_config: bool = False) -> Container:
     from core.agent.orchestrator import AgentOrchestratorModule
     container.register_module(AgentOrchestratorModule(container), autostart=True)
 
+    from core.observability.module import ObservabilityModule
+    container.register_module(ObservabilityModule(container), autostart=True)
+
     from core.knowledge.module import KnowledgeModule
     container.register_module(KnowledgeModule(container), autostart=True)
 
@@ -105,6 +108,12 @@ def init_core(reload_config: bool = False) -> Container:
 
     from core.workflow.module import WorkflowModule
     container.register_module(WorkflowModule(container), autostart=True)
+
+    from core.plugin.module import PluginModule
+    container.register_module(PluginModule(container), autostart=True)
+
+    from core.scheduler.module import SchedulerModule
+    container.register_module(SchedulerModule(container), autostart=True)
 
     from core.identity.module import IdentityModule
     container.register_module(IdentityModule(container), autostart=True)

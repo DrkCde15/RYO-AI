@@ -205,6 +205,32 @@ class AgentRuntime:
         return cancelled
 
     def run(self, objective: str, ctx: ToolContext) -> str:
+        from core.observability.instrumentation import counter, traced
+
+        attrs = {
+            "agent.username": ctx.username,
+            "agent.role": self._agent_role or "default",
+            "agent.run_id": self._run_id,
+            "agent.objective_length": len(objective or ""),
+        }
+        with traced("agent.run", attrs) as span:
+            try:
+                result = self._run_impl(objective, ctx)
+            except Exception as exc:
+                if span is not None:
+                    span.set_attribute("agent.state", "error")
+                counter("agent_runs_total", labels={"state": "error"})
+                raise
+            if span is not None:
+                span.set_attribute("agent.state", self._state.value)
+                span.set_attribute("agent.steps", self._steps)
+                if self._state == AgentState.FAILED and self._error:
+                    span.set_attribute("agent.error", self._error[:300])
+                    span.set_status("error", self._error)
+            counter("agent_runs_total", labels={"state": self._state.value})
+            return result
+
+    def _run_impl(self, objective: str, ctx: ToolContext) -> str:
         self._objective = objective
         self._username = ctx.username
         self._ctx = ctx

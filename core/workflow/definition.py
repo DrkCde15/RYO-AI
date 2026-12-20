@@ -36,6 +36,7 @@ class WorkflowStep:
     status: WorkflowStatus = WorkflowStatus.PENDING
     result: str = ""
     error: str = ""
+    position: dict[str, Any] | None = None
 
 
 @dataclass
@@ -48,6 +49,7 @@ class Workflow:
     status: WorkflowStatus = WorkflowStatus.PENDING
     created_at: str = ""
     context: dict[str, Any] = field(default_factory=dict)
+    run_id: str = ""
 
     def add_step(self, step: WorkflowStep) -> WorkflowStep:
         self.steps.append(step)

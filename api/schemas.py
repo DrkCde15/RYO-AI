@@ -10,7 +10,14 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, RootModel, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    RootModel,
+    field_validator,
+    model_validator,
+)
 
 # ---------------------------------------------------------------------------
 # Erros e respostas genéricas
@@ -670,3 +677,295 @@ class GitLabPipeline(BaseModel):
     sha: str
     created_at: str | None = None
     url: str | None = None
+
+
+# ---------------------------------------------------------------------------
+# Fase 4 — Plugins / Marketplace
+# ---------------------------------------------------------------------------
+
+
+class PluginCatalogEntry(BaseModel):
+    id: str
+    name: str
+    version: str
+    description: str = ""
+    author: str = ""
+    license: str = ""
+    homepage: str = ""
+    tags: list[str] = Field(default_factory=list)
+    capabilities: list[str] = Field(default_factory=list)
+    permissions: list[str] = Field(default_factory=list)
+    entrypoint: str
+    min_platform_version: str
+    max_platform_version: str | None = None
+    digest: str
+    source: str
+    compatible: bool
+    installed: bool = False
+    enabled: bool = False
+    status: str = ""
+    installed_version: str = ""
+
+
+class PluginInstallRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    plugin_id: str = Field(min_length=3, max_length=64)
+    version: str | None = Field(default=None, max_length=64)
+    enable: bool = True
+
+
+class PluginInstallationResponse(BaseModel):
+    plugin_id: str
+    name: str
+    version: str
+    description: str = ""
+    author: str = ""
+    tags: list[str] = Field(default_factory=list)
+    capabilities: list[str] = Field(default_factory=list)
+    permissions: list[str] = Field(default_factory=list)
+    status: str
+    enabled: bool
+    active: bool
+    digest: str
+    error: str = ""
+    installed_by: str = ""
+    installed_at: str = ""
+    updated_at: str = ""
+    tools: list[str] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------
+# Fase 4 — Workflow Builder
+# ---------------------------------------------------------------------------
+
+
+_STEP_ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+
+
+class WorkflowStepPosition(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    x: float
+    y: float
+
+    @field_validator("x", "y")
+    @classmethod
+    def _finite_coordinate(cls, value: float) -> float:
+        if not (-1e7 <= value <= 1e7):
+            raise ValueError("coordenada fora do intervalo permitido")
+        return round(float(value), 2)
+
+
+class WorkflowStepDefinition(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(pattern=_STEP_ID_PATTERN)
+    name: str = Field(min_length=1, max_length=120)
+    step_type: Literal["tool", "agent", "ai_complete"] = "tool"
+    tool_name: str = Field(default="", max_length=96)
+    args: dict[str, Any] = Field(default_factory=dict)
+    depends_on: list[str] = Field(default_factory=list)
+    condition: str = Field(default="", max_length=500)
+    max_retries: int = Field(default=0, ge=0, le=5)
+    timeout: int = Field(default=60, ge=1, le=3600)
+    position: WorkflowStepPosition | None = None
+
+
+class WorkflowCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=120)
+    description: str = Field(default="", max_length=2000)
+    steps: list[WorkflowStepDefinition] = Field(min_length=1)
+
+
+class WorkflowUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=120)
+    description: str = Field(default="", max_length=2000)
+    steps: list[WorkflowStepDefinition] = Field(min_length=1)
+
+
+class WorkflowValidateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(default="workflow", max_length=120)
+    description: str = Field(default="", max_length=2000)
+    steps: list[WorkflowStepDefinition] = Field(default_factory=list)
+
+
+class WorkflowResponse(BaseModel):
+    id: str
+    username: str
+    name: str
+    description: str = ""
+    steps: list[WorkflowStepDefinition] = Field(default_factory=list)
+    version: int = 1
+    created_at: str = ""
+    updated_at: str = ""
+
+
+class WorkflowValidationIssue(BaseModel):
+    step_id: str = ""
+    field: str = ""
+    message: str
+    severity: str = "error"
+
+
+class WorkflowValidationResponse(BaseModel):
+    valid: bool
+    errors: list[WorkflowValidationIssue] = Field(default_factory=list)
+    warnings: list[WorkflowValidationIssue] = Field(default_factory=list)
+
+
+class WorkflowStepRunResult(BaseModel):
+    id: str
+    name: str = ""
+    step_type: str = "tool"
+    tool_name: str = ""
+    status: str = "pending"
+    result: str = ""
+    error: str = ""
+
+
+class WorkflowRunResponse(BaseModel):
+    id: str
+    workflow_id: str
+    username: str
+    status: str
+    started_at: str = ""
+    finished_at: str = ""
+    duration_ms: float = 0.0
+    steps: list[WorkflowStepRunResult] = Field(default_factory=list)
+    context: dict[str, Any] = Field(default_factory=dict)
+    error: str = ""
+
+
+# ---------------------------------------------------------------------------
+# Fase 4 — Scheduler persistente
+# ---------------------------------------------------------------------------
+
+
+class SchedulerJobCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=120)
+    job_type: Literal["workflow"] = "workflow"
+    workflow_id: str | None = Field(default=None, min_length=1, max_length=128)
+    payload: dict[str, Any] | None = None
+    schedule_kind: Literal["interval", "cron", "once"]
+    cron_expression: str = Field(default="", max_length=120)
+    interval_seconds: int = Field(default=0, ge=0, le=31622400)
+    run_at: str = Field(default="", max_length=64)
+    enabled: bool = True
+
+
+class SchedulerJobUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    workflow_id: str | None = Field(default=None, min_length=1, max_length=128)
+    payload: dict[str, Any] | None = None
+    schedule_kind: Literal["interval", "cron", "once"] | None = None
+    cron_expression: str | None = Field(default=None, max_length=120)
+    interval_seconds: int | None = Field(default=None, ge=0, le=31622400)
+    run_at: str | None = Field(default=None, max_length=64)
+    enabled: bool | None = None
+
+
+class SchedulerJobResponse(BaseModel):
+    id: str
+    name: str
+    username: str
+    job_type: str = "workflow"
+    payload: dict[str, Any] = Field(default_factory=dict)
+    schedule_kind: str
+    cron_expression: str = ""
+    interval_seconds: int = 0
+    run_at: str = ""
+    enabled: bool = True
+    status: str = "active"
+    next_run_at: str = ""
+    last_run_at: str = ""
+    last_status: str = ""
+    last_error: str = ""
+    run_count: int = 0
+    failure_count: int = 0
+    created_at: str = ""
+    updated_at: str = ""
+
+
+class SchedulerJobRunResponse(BaseModel):
+    id: str
+    job_id: str
+    username: str = ""
+    status: str = "running"
+    scheduled_for: str = ""
+    started_at: str = ""
+    finished_at: str = ""
+    duration_ms: float = 0.0
+    result: str = ""
+    error: str = ""
+
+
+class SchedulerHealthResponse(BaseModel):
+    running: bool
+    jobs: int = 0
+    active_jobs: int = 0
+    running_jobs: int = 0
+    max_workers: int = 1
+    poll_interval_seconds: float = 1.0
+
+
+# ---------------------------------------------------------------------------
+# Fase 4 — Observabilidade
+# ---------------------------------------------------------------------------
+
+
+class ObservabilitySpanResponse(BaseModel):
+    trace_id: str
+    span_id: str
+    parent_span_id: str | None = None
+    name: str
+    kind: str = "internal"
+    service_name: str = ""
+    status: str = "unset"
+    error: str = ""
+    start_time: str = ""
+    end_time: str | None = None
+    duration_ms: float = 0.0
+    attributes: dict[str, Any] = Field(default_factory=dict)
+    events: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class ObservabilityTracesResponse(BaseModel):
+    trace_id: str | None = None
+    spans: list[ObservabilitySpanResponse] = Field(default_factory=list)
+    count: int = 0
+
+
+class ObservabilityMetricResponse(BaseModel):
+    name: str
+    type: str
+    labels: dict[str, str] = Field(default_factory=dict)
+    value: float | None = None
+    count: int | None = None
+    sum: float | None = None
+    min: float | None = None
+    max: float | None = None
+    avg: float | None = None
+
+
+class ObservabilityMetricsResponse(BaseModel):
+    metrics: list[ObservabilityMetricResponse] = Field(default_factory=list)
+    count: int = 0
+
+
+class ObservabilitySummaryResponse(BaseModel):
+    enabled: bool
+    service_name: str
+    spans_buffered: int = 0
+    metrics_series: int = 0
+    exporters: str = "memory"
