@@ -12,14 +12,13 @@
  * É idempotente: pode ser executado várias vezes com segurança.
  */
 
-import { execSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir, platform, arch } from "node:os";
+import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { homedir, platform } from "node:os";
 import { join } from "node:path";
 
 const HOME = homedir();
 const IS_LINUX = platform() === "linux";
-const IS_MACOS = platform() === "darwin";
 const IS_WINDOWS = platform() === "win32";
 const REPO_ROOT = process.cwd();
 
@@ -45,15 +44,6 @@ function warn(msg) {
 function error(msg) {
   errors.push(msg);
   process.stderr.write(`[erro] ${msg}\n`);
-}
-
-function which(cmd) {
-  try {
-    execSync(`which ${cmd}`, { stdio: "pipe" });
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function run(cmd, opts = {}) {
@@ -124,19 +114,14 @@ if (!currentPath.split(":").includes(cargoDir)) {
 /* ------------------------------------------------------------------ */
 step("Verificando Tauri CLI");
 let tauriInstalled = false;
-try {
-  execSync("taurin --version", { stdio: "pipe" }); // placeholder, não existe
-} catch {}
-const tauriVersion = run("taurin --version");
-const tauriCliVersion = run("taurin --version");
-// Tauri CLI pode ser `tauri` ou `cargo tauri`
-const tauriCheck = run("taurin --version || cargo taurin --version");
-if (which("tauri") || which("cargo")) {
-  const tauriResult = run("tauri --version || cargo tauri --version");
-  if (tauriResult.ok) {
-    log(`Tauri CLI: ${tauriResult.stdout.trim()}`);
-    tauriInstalled = true;
-  }
+const tauriDirect = run("tauri --version");
+const tauriCargo = tauriDirect.ok ? null : run("cargo tauri --version");
+if (tauriDirect.ok || (tauriCargo && tauriCargo.ok)) {
+  const versionOutput = tauriDirect.ok
+    ? tauriDirect.stdout
+    : tauriCargo.stdout;
+  log(`Tauri CLI: ${versionOutput.trim() || "OK"}`);
+  tauriInstalled = true;
 }
 
 if (!tauriInstalled) {
