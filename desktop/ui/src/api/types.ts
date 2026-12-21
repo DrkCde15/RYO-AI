@@ -15,6 +15,8 @@ export type ChatRequestPayload = Omit<ChatRequest, "temperature"> & {
   temperature?: number;
 };
 
+export type AttachmentResponse = Schema["AttachmentResponse"];
+
 export type AgentRequest = Schema["AgentRequest"];
 export type ApprovalDecision = Schema["ApprovalDecision"];
 export type ApprovalResponse = Schema["ApprovalResponse"];

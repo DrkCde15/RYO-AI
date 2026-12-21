@@ -512,4 +512,288 @@ describe("App", () => {
     );
     expect(screen.getByRole("button", { name: "Enviar" })).toBeInTheDocument();
   });
+
+  it("botão + envia arquivo por multipart e anexa attachment_ids no chat", async () => {
+    installTauri(tauriBackendInfo());
+    const { requests } = stubFetch((url) => {
+      if (url.endsWith("/api/v1/auth/me")) return jsonResponse(USER_INFO);
+      if (url.endsWith("/api/v1/attachments")) {
+        return jsonResponse({
+          id: "att-1",
+          filename: "nota.txt",
+          file_type: ".txt",
+          mime_type: "text/plain",
+          kind: "document",
+          file_size: 5,
+          width: null,
+          height: null,
+          created_at: "2026-01-01T00:00:00Z",
+        });
+      }
+      if (url.endsWith("/api/v1/chat/stream")) {
+        return sseResponse([
+          ["start", { conversation_id: "c-1", provider: "p", model: "m" }],
+          ["token", { text: "ok" }],
+          ["done", { content: "ok", conversation_id: "c-1" }],
+        ]);
+      }
+      throw new Error(`URL inesperada: ${url}`);
+    });
+
+    const user = userEvent.setup();
+    render(<App />);
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent("conectado · desktop"),
+    );
+
+    const input = screen.getByLabelText("Selecionar arquivos");
+    expect(input).toHaveAttribute("type", "file");
+    expect(input).toHaveAttribute("multiple");
+    expect(screen.getByRole("button", { name: "Anexar arquivos ou imagens" })).toBeInTheDocument();
+
+    const file = new File(["12345"], "nota.txt", { type: "text/plain" });
+    await user.upload(input, file);
+
+    await waitFor(() =>
+      expect(screen.getByText(/pronto/)).toBeInTheDocument(),
+    );
+    expect(screen.getByText("nota.txt")).toBeInTheDocument();
+
+    const uploadRequest = requests.find((r) =>
+      r.url.endsWith("/api/v1/attachments"),
+    );
+    expect(uploadRequest).toBeTruthy();
+    expect(uploadRequest!.init.method).toBe("POST");
+    expect(header(uploadRequest!.init, "Authorization")).toBe(
+      "Bearer desktop-token",
+    );
+    expect(header(uploadRequest!.init, "Content-Type")).toBeUndefined();
+    expect(uploadRequest!.init.body).toBeInstanceOf(FormData);
+    const uploaded = (uploadRequest!.init.body as FormData).get("file") as File;
+    expect(uploaded).toBeInstanceOf(File);
+    expect(uploaded.name).toBe("nota.txt");
+    expect(uploaded.size).toBe(5);
+
+    await user.type(screen.getByLabelText("Mensagem"), "Resuma");
+    await user.click(screen.getByRole("button", { name: "Enviar" }));
+    await waitFor(() => expect(screen.getByText("ok")).toBeInTheDocument());
+
+    const chatRequest = requests.find((r) =>
+      r.url.endsWith("/api/v1/chat/stream"),
+    );
+    expect(bodyOf(chatRequest!.init)).toEqual({
+      messages: [{ role: "user", content: "Resuma" }],
+      attachment_ids: ["att-1"],
+    });
+    expect(screen.getByText("nota.txt")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("list", { name: "Anexos" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("erro de upload bloqueia o envio até o anexo ser removido", async () => {
+    installTauri(tauriBackendInfo());
+    const { requests } = stubFetch((url) => {
+      if (url.endsWith("/api/v1/auth/me")) return jsonResponse(USER_INFO);
+      if (url.endsWith("/api/v1/attachments")) {
+        return jsonResponse(
+          { detail: "Arquivo excede o limite de 20 MB" },
+          413,
+          "Payload Too Large",
+        );
+      }
+      throw new Error(`URL inesperada: ${url}`);
+    });
+
+    const user = userEvent.setup();
+    render(<App />);
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent("conectado · desktop"),
+    );
+
+    const file = new File([new Uint8Array(16)], "grande.pdf", {
+      type: "application/pdf",
+    });
+    await user.upload(screen.getByLabelText("Selecionar arquivos"), file);
+
+    await waitFor(() =>
+      expect(
+        screen.getByText("Arquivo excede o limite de 20 MB"),
+      ).toBeInTheDocument(),
+    );
+    expect(requests.filter((r) => r.url.endsWith("/api/v1/attachments"))).toHaveLength(1);
+
+    await user.type(screen.getByLabelText("Mensagem"), "oi");
+    expect(screen.getByRole("button", { name: "Enviar" })).toBeDisabled();
+
+    await user.click(
+      screen.getByRole("button", { name: "Remover anexo grande.pdf" }),
+    );
+    expect(
+      screen.queryByText("Arquivo excede o limite de 20 MB"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Enviar" })).toBeEnabled();
+  });
+
+  it("valida formato não suportado localmente sem chamar o upload", async () => {
+    installTauri(tauriBackendInfo());
+    const { requests } = stubFetch((url) => {
+      if (url.endsWith("/api/v1/auth/me")) return jsonResponse(USER_INFO);
+      throw new Error(`URL inesperada: ${url}`);
+    });
+
+    const user = userEvent.setup({ applyAccept: false });
+    render(<App />);
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent("conectado · desktop"),
+    );
+
+    await user.upload(
+      screen.getByLabelText("Selecionar arquivos"),
+      new File(["MZ"], "virus.exe", { type: "application/x-msdownload" }),
+    );
+
+    expect(
+      screen.getByText("Formato não suportado: virus.exe"),
+    ).toBeInTheDocument();
+    expect(
+      requests.some((r) => r.url.endsWith("/api/v1/attachments")),
+    ).toBe(false);
+  });
+
+  it("exibe prévia de imagem e revoga object URL ao remover o anexo", async () => {
+    const originalCreate = URL.createObjectURL;
+    const originalRevoke = URL.revokeObjectURL;
+    const createObjectURL = vi.fn(() => "blob:ryo-preview");
+    const revokeObjectURL = vi.fn();
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      writable: true,
+      value: createObjectURL,
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      configurable: true,
+      writable: true,
+      value: revokeObjectURL,
+    });
+
+    try {
+      installTauri(tauriBackendInfo());
+      stubFetch((url) => {
+        if (url.endsWith("/api/v1/auth/me")) return jsonResponse(USER_INFO);
+        if (url.endsWith("/api/v1/attachments")) {
+          return jsonResponse({
+            id: "att-img",
+            filename: "foto.png",
+            file_type: ".png",
+            mime_type: "image/png",
+            kind: "image",
+            file_size: 8,
+            width: 4,
+            height: 3,
+            created_at: "2026-01-01T00:00:00Z",
+          });
+        }
+        throw new Error(`URL inesperada: ${url}`);
+      });
+
+      const user = userEvent.setup();
+      render(<App />);
+      await waitFor(() =>
+        expect(screen.getByRole("status")).toHaveTextContent("conectado · desktop"),
+      );
+
+      await user.upload(
+        screen.getByLabelText("Selecionar arquivos"),
+        new File([new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8])], "foto.png", {
+          type: "image/png",
+        }),
+      );
+
+      const preview = await screen.findByAltText("Prévia de foto.png");
+      expect(preview).toHaveAttribute("src", "blob:ryo-preview");
+      expect(createObjectURL).toHaveBeenCalledTimes(1);
+
+      await user.click(
+        screen.getByRole("button", { name: "Remover anexo foto.png" }),
+      );
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:ryo-preview");
+      expect(
+        screen.queryByAltText("Prévia de foto.png"),
+      ).not.toBeInTheDocument();
+    } finally {
+      Object.defineProperty(URL, "createObjectURL", {
+        configurable: true,
+        writable: true,
+        value: originalCreate,
+      });
+      Object.defineProperty(URL, "revokeObjectURL", {
+        configurable: true,
+        writable: true,
+        value: originalRevoke,
+      });
+    }
+  });
+
+  it("modo agente envia anexo sem texto usando o objetivo padrão", async () => {
+    installTauri(tauriBackendInfo());
+    const { requests } = stubFetch((url) => {
+      if (url.endsWith("/api/v1/auth/me")) return jsonResponse(USER_INFO);
+      if (url.endsWith("/api/v1/attachments")) {
+        return jsonResponse({
+          id: "att-doc",
+          filename: "briefing.txt",
+          file_type: ".txt",
+          mime_type: "text/plain",
+          kind: "document",
+          file_size: 12,
+          width: null,
+          height: null,
+          created_at: "2026-01-01T00:00:00Z",
+        });
+      }
+      if (url.endsWith("/api/v1/agent/stream")) {
+        return sseResponse([
+          [
+            "start",
+            { objective: "Analise os anexos enviados.", session_id: null },
+          ],
+          ["token", { text: "analisado" }],
+          ["done", { content: "analisado" }],
+        ]);
+      }
+      throw new Error(`URL inesperada: ${url}`);
+    });
+
+    const user = userEvent.setup();
+    render(<App />);
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent("conectado · desktop"),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Agente" }));
+    await user.upload(
+      screen.getByLabelText("Selecionar arquivos"),
+      new File(["conteudo"], "briefing.txt", { type: "text/plain" }),
+    );
+
+    await waitFor(() =>
+      expect(screen.getByText(/pronto/)).toBeInTheDocument(),
+    );
+    const sendButton = screen.getByRole("button", { name: "Enviar" });
+    expect(sendButton).toBeEnabled();
+    await user.click(sendButton);
+
+    await waitFor(() =>
+      expect(screen.getByText("analisado")).toBeInTheDocument(),
+    );
+    const agentRequest = requests.find((r) =>
+      r.url.endsWith("/api/v1/agent/stream"),
+    );
+    expect(bodyOf(agentRequest!.init)).toEqual({
+      objective: "Analise os anexos enviados.",
+      attachment_ids: ["att-doc"],
+    });
+    expect(screen.getByText("briefing.txt")).toBeInTheDocument();
+  });
 });

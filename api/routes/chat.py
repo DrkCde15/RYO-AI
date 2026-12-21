@@ -18,6 +18,11 @@ from api.schemas import (
 )
 from api.sse import SSE_HEADERS, format_sse
 from core.ai.provider import ChatMessage
+from modules.attachments.service import (
+    AttachmentNotFoundError,
+    build_chat_context,
+    resolve_attachments,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -68,7 +73,7 @@ def _persist(session_id: str, message: str, msg_type: str) -> None:
 
 @router.post(
     "/stream",
-    responses={200: CHAT_SSE_RESPONSE, **error_responses(401, 403, 422, 503)},
+    responses={200: CHAT_SSE_RESPONSE, **error_responses(401, 403, 404, 422, 503)},
 )
 def chat_stream(
     req: ChatRequest,
@@ -87,12 +92,41 @@ def chat_stream(
             detail="Nenhum provedor de IA configurado. Configure uma chave de API.",
         )
 
+    attachment_rows: list[dict] = []
+    if req.attachment_ids:
+        try:
+            attachment_rows = resolve_attachments(req.attachment_ids, username)
+        except AttachmentNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
     conversation_id = _resolve_conversation_id(username, req.conversation_id)
     messages = [ChatMessage(role=m.role, content=m.content) for m in req.messages]
+    attachment_context = build_chat_context(attachment_rows)
+    if attachment_context:
+        last_user_index = next(
+            (
+                index
+                for index in range(len(messages) - 1, -1, -1)
+                if messages[index].role == "user"
+            ),
+            None,
+        )
+        if last_user_index is None:
+            messages.append(ChatMessage(role="user", content=attachment_context))
+        else:
+            current = messages[last_user_index]
+            messages[last_user_index] = ChatMessage(
+                role=current.role,
+                content=f"{current.content}\n\n{attachment_context}".strip(),
+            )
+
     last_user_message = next(
         (m.content for m in reversed(req.messages) if m.role == "user"),
         req.messages[-1].content,
     )
+    if not last_user_message and attachment_rows:
+        names = ", ".join(str(row["original_name"]) for row in attachment_rows)
+        last_user_message = f"[Anexos: {names}]"
 
     def event_generator():
         yield format_sse("start", {

@@ -287,7 +287,9 @@ Shell Rust sobe o backend Python como sidecar em `127.0.0.1` (porta dinâmica +
 token efêmero), conversa via SSE (`/api/v1/chat/stream`, `/api/v1/agent/stream`)
 e usa diálogo nativo para aprovar ferramentas do agente. O frontend é React +
 TypeScript + Vite + Tailwind CSS, com tipos gerados de `docs/openapi.json`.
-Detalhes, testes (`npm run test:run`) e caminho de empacotamento em
+No composer, o botão `+` envia arquivos e imagens para `/api/v1/attachments`
+(multipart, allowlist e limite de tamanho) e anexa o contexto às mensagens de
+chat/agente. Detalhes, testes (`npm run test:run`) e caminho de empacotamento em
 [`desktop/README.md`](desktop/README.md).
 
 ### Contratos da API e workers
@@ -414,6 +416,7 @@ C:/
 │       ├── auth.py            → POST /register, /login
 │       ├── chat.py            → POST /chat/stream (SSE)
 │       ├── agent.py           → POST /agent/stream, /agent/approvals/{id}
+│       ├── attachments.py     → POST /attachments (arquivos e imagens do composer)
 │       ├── permissions.py     → CRUD roles, permissions
 │       ├── rag.py             → POST /upload, /search; GET /documents
 │       ├── documents.py       → POST /docx, /pdf, /pptx, /templates, /templates/generate
@@ -450,6 +453,7 @@ C:/
 │   │   ├── template_engine.py ← Templates com placeholders
 │   │   └── templates/         ← 6 templates (marketing, rh, finance, legal, tech)
 │   ├── code_analysis/         ← Histórico de análises de código
+│   ├── attachments/           ← Upload seguro de anexos + contexto para chat/agente
 │   └── sandbox/               ← Execução Docker/local de código
 │
 ├── integrations/              ← 🔗 Clientes REST
@@ -534,6 +538,7 @@ C:/
 | `POST` | `/api/v1/auth/register` | Criar conta |
 | `POST` | `/api/v1/auth/login` | Login (retorna JWT) |
 | `POST` | `/api/v1/rag/upload` | Upload de documento |
+| `POST` | `/api/v1/attachments` | Upload de anexo do composer (documentos e imagens, multipart) |
 | `POST` | `/api/v1/rag/search` | Busca semântica |
 | `GET` | `/api/v1/rag/documents` | Listar documentos (filtrados por role) |
 | `POST` | `/api/v1/documents/docx` | Gerar DOCX |

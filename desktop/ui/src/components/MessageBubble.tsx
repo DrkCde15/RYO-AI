@@ -1,4 +1,5 @@
 import type { Message } from "../types";
+import { Icon } from "./icons";
 import { TypingIndicator } from "./TypingIndicator";
 
 interface MessageBubbleProps {
@@ -51,6 +52,22 @@ export function MessageBubble({ msg, username, busy }: MessageBubbleProps) {
           </div>
         )}
         <div className={ROLE_STYLES[msg.role]}>
+          {msg.attachments && msg.attachments.length > 0 && (
+            <div className="mb-1.5 flex flex-wrap gap-1.5">
+              {msg.attachments.map((attachment, index) => (
+                <span
+                  key={`${attachment.name}-${index}`}
+                  className="inline-flex items-center gap-1 rounded-md border border-ryo-border bg-ryo-elevated px-1.5 py-0.5 text-[0.68rem] text-ryo-muted"
+                >
+                  <Icon
+                    name={attachment.kind === "image" ? "image" : "file"}
+                    size={12}
+                  />
+                  {attachment.name}
+                </span>
+              ))}
+            </div>
+          )}
           {msg.content}
           {isAssistant && busy && (
             <div className="mt-2 pt-2 border-t border-ryo-border">

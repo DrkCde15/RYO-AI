@@ -268,6 +268,23 @@ def get_all_tables() -> list[str]:
             FOREIGN KEY (username) REFERENCES usuarios(username) ON DELETE CASCADE ON UPDATE CASCADE
         )
         """,
+        # --- Attachments (chat/agent composer) ---
+        """
+        CREATE TABLE IF NOT EXISTS attachments (
+            id TEXT PRIMARY KEY,
+            username TEXT NOT NULL,
+            original_name TEXT NOT NULL,
+            stored_name TEXT NOT NULL,
+            file_type TEXT NOT NULL,
+            mime_type TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            file_size INTEGER NOT NULL,
+            width INTEGER,
+            height INTEGER,
+            extracted_text TEXT NOT NULL DEFAULT '',
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+        """,
         # --- Integrations ---
         """
         CREATE TABLE IF NOT EXISTS integrations (
@@ -411,6 +428,7 @@ def get_all_indexes() -> list[str]:
         "CREATE INDEX IF NOT EXISTS idx_documents_content_hash ON documents(username, content_hash)",
         "CREATE INDEX IF NOT EXISTS idx_document_chunks_doc ON document_chunks(document_id)",
         "CREATE INDEX IF NOT EXISTS idx_chunk_embeddings_version ON chunk_embeddings(embedding_version, chunk_id)",
+        "CREATE INDEX IF NOT EXISTS idx_attachments_user ON attachments(username, created_at)",
         "CREATE INDEX IF NOT EXISTS idx_code_analysis_user ON code_analysis(username)",
         "CREATE INDEX IF NOT EXISTS idx_code_analysis_created ON code_analysis(created_at)",
         "CREATE INDEX IF NOT EXISTS idx_integrations_user ON integrations(username)",

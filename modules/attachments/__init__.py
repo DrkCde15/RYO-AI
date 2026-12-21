@@ -1,0 +1,41 @@
+"""Anexos do composer (arquivos e imagens) para chat e agente."""
+
+from modules.attachments.service import (
+    ALLOWED_EXTENSIONS,
+    DEFAULT_MAX_ATTACHMENT_BYTES,
+    DOCUMENT_EXTENSIONS,
+    IMAGE_EXTENSIONS,
+    TEXT_EXTENSIONS,
+    AttachmentError,
+    AttachmentNotFoundError,
+    AttachmentTooLargeError,
+    InvalidAttachmentError,
+    UnsupportedAttachmentError,
+    build_agent_context,
+    build_chat_context,
+    get_attachments_root,
+    get_max_attachment_bytes,
+    resolve_attachments,
+    save_attachment,
+    to_public,
+)
+
+__all__ = [
+    "ALLOWED_EXTENSIONS",
+    "DEFAULT_MAX_ATTACHMENT_BYTES",
+    "DOCUMENT_EXTENSIONS",
+    "IMAGE_EXTENSIONS",
+    "TEXT_EXTENSIONS",
+    "AttachmentError",
+    "AttachmentNotFoundError",
+    "AttachmentTooLargeError",
+    "InvalidAttachmentError",
+    "UnsupportedAttachmentError",
+    "build_agent_context",
+    "build_chat_context",
+    "get_attachments_root",
+    "get_max_attachment_bytes",
+    "resolve_attachments",
+    "save_attachment",
+    "to_public",
+]

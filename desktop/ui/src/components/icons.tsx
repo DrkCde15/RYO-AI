@@ -4,6 +4,8 @@ export type IconName =
   | "check"
   | "chevron-right"
   | "command"
+  | "file"
+  | "image"
   | "keyboard"
   | "menu"
   | "message"
@@ -67,6 +69,21 @@ export function Icon({ name, className = "", size = 16 }: IconProps) {
       return (
         <svg {...common}>
           <path d="M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3Z" />
+        </svg>
+      );
+    case "file":
+      return (
+        <svg {...common}>
+          <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+          <path d="M14 3v6h6" />
+        </svg>
+      );
+    case "image":
+      return (
+        <svg {...common}>
+          <rect x="3" y="5" width="18" height="14" rx="2" />
+          <circle cx="8.5" cy="10" r="1.5" />
+          <path d="m21 16-5-5-9 8" />
         </svg>
       );
     case "keyboard":

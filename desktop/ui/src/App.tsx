@@ -8,6 +8,10 @@ import type {
   ChatRequestPayload,
   EventHandlers,
 } from "./api/types";
+import {
+  attachmentKind,
+  validateAttachmentFile,
+} from "./attachments";
 import { AuthScreen } from "./components/AuthScreen";
 import { CommandPalette, type CommandItem } from "./components/CommandPalette";
 import { Composer } from "./components/Composer";
@@ -25,8 +29,10 @@ import { WORKSPACES } from "./navigation";
 import type {
   AuthPhase,
   Message,
+  MessageAttachment,
   MessageRole,
   Mode,
+  PendingAttachment,
   Status,
   Theme,
   Workspace,
@@ -60,6 +66,7 @@ export function App() {
   const [workspace, setWorkspace] = useState<Workspace>("chat");
   const [busy, setBusy] = useState(false);
   const [input, setInput] = useState("");
+  const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
   const [status, setStatus] = useState<Status>({
     text: "conectando ao backend…",
     kind: "connecting",
@@ -85,6 +92,8 @@ export function App() {
   const controllerRef = useRef<AbortController | null>(null);
   const busyRef = useRef(false);
   const nextMessageIdRef = useRef(0);
+  const attachmentSeqRef = useRef(0);
+  const attachmentsRef = useRef<PendingAttachment[]>([]);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const messagesContainerRef = useRef<HTMLElement>(null);
 
@@ -106,6 +115,131 @@ export function App() {
     busyRef.current = value;
     setBusy(value);
   }
+
+  function revokePreview(item: PendingAttachment) {
+    if (item.previewUrl && typeof URL.revokeObjectURL === "function") {
+      try {
+        URL.revokeObjectURL(item.previewUrl);
+      } catch {
+        // URL de prévia já indisponível.
+      }
+    }
+  }
+
+  function createPreviewUrl(file: File): string | undefined {
+    if (typeof URL.createObjectURL !== "function") return undefined;
+    try {
+      return URL.createObjectURL(file);
+    } catch {
+      // Ambiente sem suporte a object URL: o upload continua sem prévia.
+      return undefined;
+    }
+  }
+
+  function updateAttachment(
+    localId: string,
+    updater: (item: PendingAttachment) => PendingAttachment,
+  ) {
+    setAttachments((prev) =>
+      prev.map((item) => (item.localId === localId ? updater(item) : item)),
+    );
+  }
+
+  async function uploadPendingAttachment(localId: string, file: File) {
+    try {
+      const client = clientRef.current;
+      if (!client) throw new Error("não conectado ao backend");
+      const uploaded = await client.uploadAttachment(file);
+      updateAttachment(localId, (item) => ({
+        ...item,
+        status: "ready",
+        attachmentId: uploaded.id,
+        mimeType: uploaded.mime_type,
+        kind: uploaded.kind,
+        name: uploaded.filename,
+        size: uploaded.file_size,
+      }));
+    } catch (err) {
+      updateAttachment(localId, (item) => ({
+        ...item,
+        status: "error",
+        error: errorMessage(err),
+      }));
+    }
+  }
+
+  function addFiles(files: File[]) {
+    let existingCount = attachments.length;
+    const newItems: PendingAttachment[] = [];
+    const pendingUploads: Array<{ localId: string; file: File }> = [];
+
+    for (const file of files) {
+      const localId = `attachment-${attachmentSeqRef.current++}`;
+      const kind = attachmentKind(file.name);
+      const error = validateAttachmentFile(file, existingCount);
+      existingCount += 1;
+      if (error || !kind) {
+        newItems.push({
+          localId,
+          name: file.name || "arquivo",
+          size: file.size,
+          kind: kind ?? "document",
+          mimeType: file.type || "",
+          status: "error",
+          error: error ?? "Formato não suportado.",
+        });
+        continue;
+      }
+      const previewUrl =
+        kind === "image" ? createPreviewUrl(file) : undefined;
+      newItems.push({
+        localId,
+        name: file.name,
+        size: file.size,
+        kind,
+        mimeType: file.type || "",
+        status: "uploading",
+        previewUrl,
+      });
+      pendingUploads.push({ localId, file });
+    }
+
+    if (newItems.length === 0) return;
+    setAttachments((prev) => [...prev, ...newItems]);
+    for (const pending of pendingUploads) {
+      void uploadPendingAttachment(pending.localId, pending.file);
+    }
+  }
+
+  function removeAttachment(localId: string) {
+    const target = attachments.find((item) => item.localId === localId);
+    if (target) revokePreview(target);
+    setAttachments((prev) => prev.filter((item) => item.localId !== localId));
+  }
+
+  function clearAttachments() {
+    for (const item of attachments) revokePreview(item);
+    setAttachments([]);
+  }
+
+  useEffect(() => {
+    attachmentsRef.current = attachments;
+  }, [attachments]);
+
+  useEffect(
+    () => () => {
+      for (const item of attachmentsRef.current) {
+        if (item.previewUrl && typeof URL.revokeObjectURL === "function") {
+          try {
+            URL.revokeObjectURL(item.previewUrl);
+          } catch {
+            // URL de prévia já indisponível.
+          }
+        }
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -193,6 +327,7 @@ export function App() {
     controllerRef.current = null;
     setMessages([]);
     setInput("");
+    clearAttachments();
     if (username) {
       setStatus({ text: `conectado · ${username}`, kind: "ok" });
     }
@@ -343,12 +478,14 @@ export function App() {
     history: ChatMessageIn[],
     assistantId: number,
     signal: AbortSignal,
+    attachmentIds: string[] = [],
   ) {
     const payload: ChatRequestPayload = {
       messages: history,
       ...(conversationIdRef.current
         ? { conversation_id: conversationIdRef.current }
         : {}),
+      ...(attachmentIds.length > 0 ? { attachment_ids: attachmentIds } : {}),
     };
 
     const handlers: EventHandlers<ChatEventMap> = {
@@ -392,12 +529,14 @@ export function App() {
     objective: string,
     assistantId: number,
     signal: AbortSignal,
+    attachmentIds: string[] = [],
   ) {
     const payload: AgentRequest = {
       objective,
       ...(conversationIdRef.current
         ? { session_id: conversationIdRef.current }
         : {}),
+      ...(attachmentIds.length > 0 ? { attachment_ids: attachmentIds } : {}),
     };
 
     const handlers: EventHandlers<AgentEventMap> = {
@@ -467,10 +606,26 @@ export function App() {
     }
 
     const text = input.trim();
-    if (!text) return;
+    const uploading = attachments.some((item) => item.status === "uploading");
+    const hasErrors = attachments.some((item) => item.status === "error");
+    const ready = attachments.filter(
+      (item) => item.status === "ready" && item.attachmentId,
+    );
+    if (uploading || hasErrors) return;
+    if (!text && ready.length === 0) return;
+
+    const attachmentIds = ready.map((item) => item.attachmentId as string);
+    const attachmentChips: MessageAttachment[] = ready.map((item) => ({
+      name: item.name,
+      kind: item.kind,
+    }));
 
     setInput("");
-    const userMessage = createMessage("user", text);
+    clearAttachments();
+    const userMessage: Message = {
+      ...createMessage("user", text),
+      ...(attachmentChips.length > 0 ? { attachments: attachmentChips } : {}),
+    };
     const history: ChatMessageIn[] = [...messages, userMessage]
       .filter((m) => m.role === "user" || m.role === "assistant")
       .map((m) => ({
@@ -490,9 +645,22 @@ export function App() {
       const client = clientRef.current;
       if (!client) throw new Error("não conectado ao backend");
       if (mode === "agent") {
-        await runAgent(client, text, assistant.id, controller.signal);
+        const objective = text || "Analise os anexos enviados.";
+        await runAgent(
+          client,
+          objective,
+          assistant.id,
+          controller.signal,
+          attachmentIds,
+        );
       } else {
-        await runChat(client, history, assistant.id, controller.signal);
+        await runChat(
+          client,
+          history,
+          assistant.id,
+          controller.signal,
+          attachmentIds,
+        );
       }
     } catch (err) {
       if (isAbortError(err)) {
@@ -655,6 +823,9 @@ export function App() {
               busy={busy}
               mode={mode}
               textareaRef={textareaRef}
+              attachments={attachments}
+              onAddFiles={addFiles}
+              onRemoveAttachment={removeAttachment}
             />
           </>
         ) : workspace === "workflows" ? (

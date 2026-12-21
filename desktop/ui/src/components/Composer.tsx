@@ -1,11 +1,14 @@
 import {
   useEffect,
+  useRef,
   useState,
   type KeyboardEvent,
   type RefObject,
 } from "react";
+import { FILE_INPUT_ACCEPT, formatFileSize } from "../attachments";
 import { SLASH_COMMANDS, type SlashCommand } from "../slashCommands";
-import type { Mode } from "../types";
+import type { Mode, PendingAttachment } from "../types";
+import { Icon } from "./icons";
 
 interface ComposerProps {
   value: string;
@@ -15,6 +18,9 @@ interface ComposerProps {
   busy: boolean;
   mode: Mode;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
+  attachments: PendingAttachment[];
+  onAddFiles: (files: File[]) => void;
+  onRemoveAttachment: (localId: string) => void;
 }
 
 const PLACEHOLDERS: Record<Mode, string> = {
@@ -31,9 +37,13 @@ export function Composer({
   busy,
   mode,
   textareaRef,
+  attachments,
+  onAddFiles,
+  onRemoveAttachment,
 }: ComposerProps) {
   const [slashIndex, setSlashIndex] = useState(0);
   const [slashDismissed, setSlashDismissed] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const slashMatch = /^\/([a-zA-Z-]*)$/.exec(value);
   const slashQuery = slashMatch ? slashMatch[1].toLowerCase() : null;
@@ -45,6 +55,13 @@ export function Composer({
             item.command.slice(1).startsWith(slashQuery) ||
             item.label.toLowerCase().includes(slashQuery),
         );
+
+  const uploading = attachments.some((item) => item.status === "uploading");
+  const hasErrors = attachments.some((item) => item.status === "error");
+  const hasReady = attachments.some((item) => item.status === "ready");
+  const blocked = uploading || hasErrors;
+  const canSend = value.trim().length > 0 || hasReady;
+  const sendDisabled = !busy && (blocked || !canSend);
 
   useEffect(() => {
     setSlashIndex(0);
@@ -156,6 +173,81 @@ export function Composer({
         )}
 
         <div className="rounded-2xl border border-ryo-border bg-ryo-elevated shadow-sm transition-colors focus-within:border-ryo-accent">
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            accept={FILE_INPUT_ACCEPT}
+            aria-label="Selecionar arquivos"
+            className="hidden"
+            onChange={(event) => {
+              const files = Array.from(event.target.files ?? []);
+              if (files.length > 0) onAddFiles(files);
+              event.target.value = "";
+            }}
+          />
+
+          {attachments.length > 0 && (
+            <div
+              role="list"
+              aria-label="Anexos"
+              className="flex flex-wrap gap-2 px-3 pt-3"
+            >
+              {attachments.map((item) => (
+                <div
+                  key={item.localId}
+                  role="listitem"
+                  className={`flex max-w-full items-center gap-2 rounded-xl border px-2 py-1.5 ${
+                    item.status === "error"
+                      ? "border-red-800 bg-[#2a1215]"
+                      : "border-ryo-border bg-ryo-bg"
+                  }`}
+                >
+                  {item.previewUrl ? (
+                    <img
+                      src={item.previewUrl}
+                      alt={`Prévia de ${item.name}`}
+                      className="h-8 w-8 shrink-0 rounded-md object-cover"
+                    />
+                  ) : (
+                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-ryo-border bg-ryo-elevated text-ryo-muted">
+                      <Icon name={item.kind === "image" ? "image" : "file"} size={14} />
+                    </span>
+                  )}
+                  <div className="min-w-0">
+                    <p className="m-0 max-w-[11rem] truncate text-xs font-medium text-ryo-text">
+                      {item.name}
+                    </p>
+                    <p
+                      title={item.error}
+                      className={`m-0 max-w-[11rem] truncate text-[0.68rem] ${
+                        item.status === "error"
+                          ? "text-red-300"
+                          : "text-ryo-muted"
+                      }`}
+                    >
+                      {item.status === "uploading" &&
+                        `Enviando… · ${formatFileSize(item.size)}`}
+                      {item.status === "ready" &&
+                        `${formatFileSize(item.size)} · pronto`}
+                      {item.status === "error" &&
+                        (item.error || "Falha no upload")}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onRemoveAttachment(item.localId)}
+                    aria-label={`Remover anexo ${item.name}`}
+                    title="Remover anexo"
+                    className="ml-1 grid h-6 w-6 shrink-0 cursor-pointer place-items-center rounded-md border-0 bg-transparent text-ryo-muted hover:bg-ryo-hover hover:text-ryo-text"
+                  >
+                    <Icon name="x" size={13} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
           <textarea
             ref={textareaRef}
             aria-label="Mensagem"
@@ -170,6 +262,15 @@ export function Composer({
           />
           <div className="flex items-center justify-between gap-2 px-3 pb-2.5">
             <div className="flex items-center gap-2 text-[0.7rem] text-ryo-muted">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                aria-label="Anexar arquivos ou imagens"
+                title="Anexar arquivos ou imagens"
+                className="grid h-7 w-7 cursor-pointer place-items-center rounded-lg border border-ryo-border bg-ryo-bg text-ryo-muted transition-colors hover:border-ryo-border-strong hover:text-ryo-text"
+              >
+                <Icon name="plus" size={16} />
+              </button>
               <span className="rounded-md border border-ryo-border bg-ryo-bg px-1.5 py-0.5 font-medium text-ryo-text">
                 {mode === "chat" ? "Chat" : "Agente"}
               </span>
@@ -180,7 +281,12 @@ export function Composer({
             <button
               type="button"
               onClick={onSend}
-              className="cursor-pointer rounded-xl border-0 bg-ryo-accent px-4 py-2 text-sm font-bold text-ryo-on-accent hover:brightness-110"
+              disabled={sendDisabled}
+              className={`rounded-xl border-0 bg-ryo-accent px-4 py-2 text-sm font-bold text-ryo-on-accent ${
+                sendDisabled
+                  ? "cursor-not-allowed opacity-50"
+                  : "cursor-pointer hover:brightness-110"
+              }`}
             >
               {busy ? "Parar" : "Enviar"}
             </button>

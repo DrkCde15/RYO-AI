@@ -3,6 +3,7 @@ import type {
   AgentEventMap,
   AgentRequest,
   ApprovalResponse,
+  AttachmentResponse,
   ChatEventMap,
   ChatRequestPayload,
   EventHandlers,
@@ -99,8 +100,11 @@ export class ApiClient {
   }
 
   async request(path: string, init: RequestInit = {}): Promise<Response> {
+    const hasBody = init.body !== undefined && init.body !== null;
+    const isFormData =
+      typeof FormData !== "undefined" && init.body instanceof FormData;
     const headers: Record<string, string> = {
-      ...(init.body ? { "Content-Type": "application/json" } : {}),
+      ...(hasBody && !isFormData ? { "Content-Type": "application/json" } : {}),
       ...this.headers(init.headers),
     };
 
@@ -161,6 +165,19 @@ export class ApiClient {
         body: JSON.stringify({ approved }),
       },
     );
+  }
+
+  uploadAttachment(
+    file: File,
+    signal?: AbortSignal,
+  ): Promise<AttachmentResponse> {
+    const form = new FormData();
+    form.append("file", file, file.name);
+    return this.json<AttachmentResponse>("/api/v1/attachments", {
+      method: "POST",
+      body: form,
+      signal,
+    });
   }
 
   private async stream(

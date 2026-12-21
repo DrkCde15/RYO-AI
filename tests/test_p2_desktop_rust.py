@@ -217,6 +217,8 @@ def test_tauri_security_csp_is_restricted():
     assert directives["form-action"] == ["'self'"]
     assert "'self'" in directives["style-src"]
     assert "'self'" in directives["img-src"]
+    assert "data:" in directives["img-src"]
+    assert "blob:" in directives["img-src"]
     assert "'self'" in directives["connect-src"]
     assert "ipc:" in directives["connect-src"]
     assert "http://ipc.localhost" in directives["connect-src"]
@@ -226,6 +228,7 @@ def test_tauri_security_csp_is_restricted():
     dev_csp = security.get("devCsp")
     assert isinstance(dev_csp, str) and dev_csp.strip()
     dev_directives = _parse_csp(dev_csp)
+    assert "blob:" in dev_directives["img-src"]
     assert "unsafe-eval" not in dev_csp
     assert dev_directives["default-src"] == ["'self'"]
     assert "ws://localhost:*" in dev_directives["connect-src"]

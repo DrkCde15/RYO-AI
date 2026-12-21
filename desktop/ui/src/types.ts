@@ -11,10 +11,28 @@ export type Workspace =
 
 export type MessageRole = "user" | "assistant" | "system" | "error";
 
+export interface MessageAttachment {
+  name: string;
+  kind: "document" | "image";
+}
+
 export interface Message {
   id: number;
   role: MessageRole;
   content: string;
+  attachments?: MessageAttachment[];
+}
+
+export interface PendingAttachment {
+  localId: string;
+  name: string;
+  size: number;
+  kind: "document" | "image";
+  mimeType: string;
+  status: "uploading" | "ready" | "error";
+  attachmentId?: string;
+  error?: string;
+  previewUrl?: string;
 }
 
 export type StatusKind = "connecting" | "ok" | "error";

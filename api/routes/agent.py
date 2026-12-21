@@ -30,6 +30,11 @@ from api.schemas import (
     error_responses,
 )
 from api.sse import SSE_HEADERS, format_sse
+from modules.attachments.service import (
+    AttachmentNotFoundError,
+    build_agent_context,
+    resolve_attachments,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -48,7 +53,7 @@ def _get_container():
 
 @router.post(
     "/stream",
-    responses={200: AGENT_SSE_RESPONSE, **error_responses(401, 403, 422, 503)},
+    responses={200: AGENT_SSE_RESPONSE, **error_responses(401, 403, 404, 422, 503)},
 )
 def agent_stream(
     req: AgentRequest,
@@ -59,6 +64,18 @@ def agent_stream(
         orchestrator = container.resolve("agent_orchestrator")
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Agente indisponível") from exc
+
+    attachment_rows: list[dict] = []
+    if req.attachment_ids:
+        try:
+            attachment_rows = resolve_attachments(req.attachment_ids, username)
+        except AttachmentNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    objective = req.objective
+    attachment_context = build_agent_context(attachment_rows)
+    if attachment_context:
+        objective = f"{objective.strip()}\n\n{attachment_context}"
 
     events: queue.Queue = queue.Queue()
 
@@ -75,7 +92,7 @@ def agent_stream(
     def worker() -> None:
         try:
             result = orchestrator.run_agent(
-                req.objective,
+                objective,
                 username,
                 session_id=req.session_id,
                 confirm_callback=confirm_tool,

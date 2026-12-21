@@ -53,7 +53,11 @@ O FastAPI em modo desktop (`api/desktop_auth.py`):
   - `POST /api/v1/chat/stream` — chat com streaming SSE (`start`, `token`, `done`, `error`);
   - `POST /api/v1/agent/stream` — agente autônomo via SSE; quando uma tool
     pede confirmação emite `approval_request`;
-  - `POST /api/v1/agent/approvals/{approval_id}` — resolve a aprovação.
+  - `POST /api/v1/agent/approvals/{approval_id}` — resolve a aprovação;
+  - `POST /api/v1/attachments` — upload multipart de anexos do composer
+    (arquivos e imagens) com RBAC `chat:send`, allowlist, limite de tamanho e
+    vínculo ao usuário; o id retornado é enviado em `attachment_ids` no chat e
+    no agente.
 
 A UI chama `invoke("confirm_tool", { tool, args })` para exibir o **diálogo
 nativo do sistema operacional** (Rust/plugin dialog) antes de responder a
@@ -70,9 +74,9 @@ normal via `/api/v1/auth/login` e `/api/v1/auth/register`, guarda o token em
 - `beforeDevCommand`/`beforeBuildCommand` executando `npm run dev`/`npm run
   build` em `../ui`;
 - CSP restritiva (`app.security.csp`): `default-src 'self'`, `script-src
-  'self'`, `style-src 'self' 'unsafe-inline'`, `object-src 'none'`,
-  `base-uri 'self'`, `form-action 'self'` e `connect-src` limitado ao IPC do
-  Tauri e a `127.0.0.1`/`localhost` (backend local);
+  'self'`, `style-src 'self' 'unsafe-inline'`, `img-src 'self' data: blob:`,
+  `object-src 'none'`, `base-uri 'self'`, `form-action 'self'` e `connect-src`
+  limitado ao IPC do Tauri e a `127.0.0.1`/`localhost` (backend local);
 - `devCsp` equivalente para o servidor Vite com HMR (`ws://localhost:*`),
   também sem `unsafe-eval`;
 - `freezePrototype: true` e `withGlobalTauri: true` (necessário para a bridge
@@ -179,8 +183,42 @@ Cobertura atual dos testes de UI: parser/consumo SSE (chunks, CRLF,
 multi-linha), cliente da API e erros, bridge Tauri, bootstrap desktop,
 chat/agente em SSE, cancelamento com `AbortController`, aprovação/negação via
 `confirm_tool`, login/registro no navegador, erros HTTP/SSE, modo offline,
-paleta de comandos (`Ctrl/⌘ K`), comandos slash no composer, atalhos de
-teclado, preferências e alternância de tema claro/escuro.
+upload de anexos pelo botão `+` (multipart, validação local, prévia de imagem,
+remoção, erro/bloqueio e envio de `attachment_ids` em chat/agente), paleta de
+comandos (`Ctrl/⌘ K`), comandos slash no composer, atalhos de teclado,
+preferências e alternância de tema claro/escuro.
+
+## Anexos no composer (`+`)
+
+O botão `+` (ícone `plus`, ao lado do indicador de modo) abre o seletor nativo
+de arquivos (`<input type="file" multiple>`) e envia cada arquivo via
+`FormData` para `POST /api/v1/attachments` (sem `Content-Type` manual, para o
+navegador definir o boundary multipart).
+
+- **Formatos aceitos**: PDF/DOCX/PPTX/TXT/MD/CSV/JSON/LOG/YAML/XML/HTML/CSS/
+  JS/JSX/TS/TSX/PY/JAVA/GO/RS/C/CPP/H/SH/SQL e imagens PNG/JPEG/WEBP/GIF/BMP.
+- **Limites**: máximo 6 anexos por mensagem na UI (backend aceita até 10 por
+  requisição), 20 MB por arquivo (configurável no backend por
+  `RYO_ATTACHMENT_MAX_BYTES`); validação local de formato/tamanho e validação
+  fail-closed no backend (extensão, tamanho, assinatura/dimensões de imagem via
+  Pillow e extração de texto).
+- **Chips e prévias**: cada anexo aparece como chip com ícone/nome/tamanho;
+  imagens usam prévia `blob:` (permitida pela CSP) revogada ao remover ou
+  limpar a conversa. Erros de upload bloqueiam o envio até o anexo ser
+  removido.
+- **Persistência e contexto**: arquivos são salvos com nome UUID em
+  `uploads/attachments` (`RYO_ATTACHMENTS_DIR` sobrescreve) e metadados no
+  SQLite (`attachments`), isolados por usuário. No chat, o texto extraído do
+  documento é injetado como contexto da última mensagem do usuário; no modo
+  agente, o caminho absoluto do anexo é informado no objetivo para uso por
+  ferramentas como `analyze_file`.
+- **Imagens**: como o provedor atual é texto-only, a imagem é enviada com
+  metadados/dimensões e uma instrução explícita para o modelo não inventar
+  conteúdo visual; OCR/análise visual não estão habilitados.
+
+Testes dedicados: `desktop/ui/src/attachments.test.ts`,
+`desktop/ui/src/api/client.test.ts`, `desktop/ui/src/App.test.tsx` e
+`tests/test_attachments.py`.
 
 ## Interface: inspiração no OpenCode
 

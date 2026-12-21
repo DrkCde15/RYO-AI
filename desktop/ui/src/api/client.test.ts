@@ -168,6 +168,46 @@ describe("ApiClient", () => {
     ]);
   });
 
+  it("uploadAttachment envia multipart autenticado sem Content-Type JSON", async () => {
+    const fetchMock = mockFetch((url, init) => {
+      expect(url).toBe("http://api/api/v1/attachments");
+      expect(init.method).toBe("POST");
+      const headers = init.headers as Record<string, string>;
+      expect(headers.Authorization).toBe("Bearer tok");
+      expect(headers["Content-Type"]).toBeUndefined();
+      expect(init.body).toBeInstanceOf(FormData);
+      const form = init.body as FormData;
+      const file = form.get("file");
+      expect(file).toBeInstanceOf(File);
+      expect((file as File).name).toBe("nota.txt");
+      expect((file as File).size).toBe(5);
+      return jsonResponse({
+        id: "att-1",
+        filename: "nota.txt",
+        file_type: ".txt",
+        mime_type: "text/plain",
+        kind: "document",
+        file_size: 5,
+        width: null,
+        height: null,
+        created_at: "2026-01-01T00:00:00Z",
+      });
+    });
+
+    const client = new ApiClient({ baseUrl: "http://api", token: "tok" });
+    const result = await client.uploadAttachment(
+      new File(["12345"], "nota.txt", { type: "text/plain" }),
+    );
+
+    expect(result).toMatchObject({
+      id: "att-1",
+      filename: "nota.txt",
+      kind: "document",
+      file_size: 5,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("agentStream falha quando resposta não tem corpo", async () => {
     mockFetch(() => ({ ok: true, status: 200, statusText: "OK", body: null, json: async () => ({}) }));
     const client = new ApiClient({ baseUrl: "http://api", token: "tok" });

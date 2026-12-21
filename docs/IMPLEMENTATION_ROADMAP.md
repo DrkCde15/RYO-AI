@@ -529,11 +529,15 @@ Problemas/pendências conhecidos:
 | 5.8 | Distribuição npm (`ryo-ai`) com bootstrap de dependências | DONE | 5.1 | `package.json`, `scripts/postinstall.js`, `.npmignore`; instalador instala Rust/Cargo, Tauri CLI, Python/.venv e sysroot local, avisando sobre dependências de sistema; tarball sanitizado (sem `.env`/SQLite) e `ryo-ai@1.0.1` publicada; versão `1.0.0` despublicada do registry |
 | 5.9 | Correção do modo agente com plugins ativos e análise de arquivos locais | DONE | 4.1, 5.1 | `core/agent/orchestrator.py`: registro legado independe de registry vazio (plugins já registrados não bloqueiam `list_files`/`analyze_file`); `core/agent/legacy_adapter.py`: ferramentas existentes não são sobrescritas; `commands/files.py` e `tools.py`: caminhos absolutos/pastas e `preapproved` sem duplo prompt; E2E `/api/v1/agent/stream` via token desktop aprovou `analyze_file` no PDF e retornou análise |
 | 5.10 | Publicar `ryo-ai@1.0.2` com modelo atualizado e correções do agente | BLOCKED | 5.8, 5.9 | `package.json` em `1.0.2`, commit `7540175` e tarball validados (330 arquivos, sem `.env`/SQLite); bloqueado por 2FA do npm (`auth-and-writes`): executar `npm publish --otp=XXXXXX` na raiz do repo |
+| 5.11 | Upload de arquivos e imagens pelo botão `+` do composer | DONE | 5.1, 5.9 | `POST /api/v1/attachments` multipart com RBAC `chat:send`, allowlist de documentos/imagens, limite de 20 MB (`RYO_ATTACHMENT_MAX_BYTES`), extração real de PDF/DOCX/PPTX/texto e dimensões de imagem via Pillow; `modules/attachments/service.py` + tabela `attachments` isolam por dono e injetam contexto no chat (texto extraído) e no agente (caminho para tools); UI com botão `+`, input `multiple`, chips/prévias `blob:`, remoção, bloqueio em erro e envio via `FormData` em chat/agente; `tests/test_attachments.py`, `desktop/ui/src/attachments.test.ts`, `client.test.ts`, `App.test.tsx` |
 
 ### Evidências da Fase 5
 
 Arquivos criados:
 
+- `api/routes/attachments.py`, `modules/attachments/{__init__,service}.py`
+- `desktop/ui/src/attachments.ts`, `desktop/ui/src/attachments.test.ts`,
+  `tests/test_attachments.py`
 - `desktop/ui/src/components/{Sidebar,CommandPalette,SettingsDialog,icons}.tsx`
 - `desktop/ui/src/components/{MessageBubble,TypingIndicator,ApprovalModal}.tsx`
 - `desktop/ui/src/{navigation,slashCommands}.ts`
@@ -543,23 +547,32 @@ Arquivos criados:
 Arquivos modificados relevantes:
 
 - `launcher.py`, `ryo`, `ryo-ai`, `ryo-ai.cmd`, `tests/test_launchers.py`
+- `api/routes/{__init__,chat,agent}.py`, `api/schemas.py`,
+  `core/database/schema.py`, `docs/openapi.json`
+- `desktop/ui/src/api/{client.ts,client.test.ts,types.ts,schema.d.ts}`,
+  `desktop/ui/src/{App.tsx,App.test.tsx,types.ts}`,
+  `desktop/ui/src/components/{Composer,MessageBubble,icons}.tsx`
+- `desktop/src-tauri/tauri.conf.json`, `desktop/README.md`, `README.md`,
+  `tests/test_p2_desktop_rust.py`
 - `api/server.py`, `tests/test_desktop_api.py`, `.env.example`
 - `package.json`, `scripts/postinstall.js`, `.npmignore`
 - `core/agent/{orchestrator,legacy_adapter}.py`, `commands/files.py`, `tools.py`,
   `tests/test_p0_regressions.py`
-- `desktop/ui/src/App.tsx`, `desktop/ui/src/styles.css`, `desktop/ui/src/main.tsx`,
-  `desktop/ui/src/types.ts`,
-  `desktop/ui/src/components/{TopBar,Composer,MessageList,MessageBubble,TypingIndicator,ApprovalModal}.tsx`
+- `desktop/ui/src/{App.tsx,App.test.tsx,main.tsx,styles.css,types.ts}`,
+  `desktop/ui/src/components/{TopBar,Composer,MessageList,MessageBubble,TypingIndicator,ApprovalModal,icons}.tsx`
 - `README.md`, `desktop/README.md`
 
 Testes executados:
 
-- `.venv/bin/python -m pytest -q` — **511 passed**.
+- `.venv/bin/python -m pytest tests/test_attachments.py -q` — **12 passed**.
+- `.venv/bin/python -m pytest -q` — **523 passed**.
+- `.venv/bin/python scripts/export_openapi.py --check` — contrato em sincronia
+  (67 paths, 99 schemas).
 - `.venv/bin/python -m pytest -q tests/test_p3_multiagent.py tests/test_p0_regressions.py tests/test_p1_agent.py tests/test_core_agent.py` — **184 passed**.
 - E2E do sidecar com token desktop e DB do app (cópia): `POST /api/v1/chat/stream` retornou tokens/done com `openai/gpt-oss-120b`; `POST /api/v1/agent/stream` aprovou `analyze_file` para o PDF em `~/Music` e concluiu com análise do documento.
 - `npm view ryo-ai versions dist-tags --json` — versões `0.0.0-stage`, `1.0.1`; `latest: 1.0.1` (publicação da `1.0.2` pendente de OTP 2FA).
 - `cd desktop/ui && npm run typecheck` — ok.
-- `cd desktop/ui && npm run test:run` — **8 arquivos, 47 passed**.
+- `cd desktop/ui && npm run test:run` — **9 arquivos, 56 passed**.
 - `cd desktop/ui && npm run build` — ok (Vite dist gerado).
 - `cd desktop/ui && npm run check:api` — tipos TS em sincronia.
 - `./ryo-ai` (Tauri dev real com sysroot local) — `ryo-desktop`, WebView e
@@ -572,6 +585,13 @@ Problemas/pendências conhecidos:
   preparada no repo/commit `7540175`, mas ainda não publicada no npm: o
   registry exige OTP 2FA (`auth-and-writes`). Publicar com
   `npm publish --otp=XXXXXX` na raiz do repositório.
+- Os anexos de imagem são armazenados com validação Pillow e enviados ao
+  modelo com metadados/dimensões; como o provedor atual é text-only, não há
+  OCR nem análise visual real (o contexto instrui o modelo a não inventar
+  descrição visual). Habilitar visão exige provedor multimodal/OCR.
+- O upload do composer limita a 6 anexos por mensagem na UI e a 10 no backend;
+  anexos enviados mas não usados permanecem em `uploads/attachments` (não há
+  rotina de expurgo/limpeza automática).
 - Instalador empacotado do desktop (bundle Tauri `.deb`/AppImage/MSI) não foi
   gerado/validado; a validação nativa foi feita em `tauri dev`.
 - Este ambiente Linux não tem os pacotes `-dev` do sistema com `sudo`; o
@@ -614,3 +634,7 @@ Problemas/pendências conhecidos:
 | 2026-12-21 | 5 | `.venv/bin/python -m pytest -q` | 511 passed |
 | 2026-12-21 | 5 | `cd desktop/ui && npm run typecheck && npm run test:run && npm run build && npm run check:api` | ok (8 arquivos, 47 testes, build ok, tipos em sincronia) |
 | 2026-12-21 | 5 | E2E sidecar desktop: `/chat/stream` e `/agent/stream` com aprovação de `analyze_file` | ok (chat `openai/gpt-oss-120b`; PDF analisado) |
+| 2026-12-21 | 5 | `.venv/bin/python -m pytest tests/test_attachments.py -q` | 12 passed |
+| 2026-12-21 | 5 | `.venv/bin/python -m pytest -q` | 523 passed |
+| 2026-12-21 | 5 | `.venv/bin/python scripts/export_openapi.py --check` | em sincronia (67 paths, 99 schemas) |
+| 2026-12-21 | 5 | `cd desktop/ui && npm run typecheck && npm run test:run && npm run build && npm run check:api` | ok (9 arquivos, 56 testes, build ok, tipos em sincronia) |

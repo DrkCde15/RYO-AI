@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from api.routes.auth import router as auth_router
 from api.routes.chat import router as chat_router
 from api.routes.agent import router as agent_router
+from api.routes.attachments import router as attachments_router
 from api.routes.permissions import router as permissions_router
 from api.routes.rag import router as rag_router
 from api.routes.documents import router as documents_router
@@ -19,6 +20,7 @@ router = APIRouter()
 router.include_router(auth_router, prefix="/auth", tags=["Autenticação"])
 router.include_router(chat_router, prefix="/chat", tags=["Chat"])
 router.include_router(agent_router, prefix="/agent", tags=["Agente Autônomo"])
+router.include_router(attachments_router, prefix="/attachments", tags=["Anexos"])
 router.include_router(permissions_router, prefix="/permissions", tags=["Permissões"])
 router.include_router(rag_router, prefix="/rag", tags=["RAG - Busca Semântica"])
 router.include_router(documents_router, prefix="/documents", tags=["Geração de Documentos"])

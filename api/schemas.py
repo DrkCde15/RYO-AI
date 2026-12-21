@@ -46,6 +46,8 @@ _ERROR_DESCRIPTIONS: dict[int, str] = {
     403: "Permissão negada",
     404: "Recurso não encontrado",
     409: "Conflito de dados",
+    413: "Arquivo maior que o limite permitido",
+    415: "Tipo de arquivo não suportado",
     500: "Erro interno do servidor",
     502: "Erro em integração externa",
     503: "Serviço temporariamente indisponível",
@@ -130,6 +132,7 @@ class ChatRequest(BaseModel):
     messages: list[ChatMessageIn] = Field(min_length=1)
     conversation_id: str | None = None
     temperature: float = Field(default=0.4, ge=0.0, le=2.0)
+    attachment_ids: list[str] = Field(default_factory=list, max_length=10)
 
 
 class StreamErrorEvent(BaseModel):
@@ -169,6 +172,7 @@ class ChatStreamEvent(
 class AgentRequest(BaseModel):
     objective: str = Field(min_length=1)
     session_id: str | None = None
+    attachment_ids: list[str] = Field(default_factory=list, max_length=10)
 
 
 class ApprovalDecision(BaseModel):
@@ -446,6 +450,23 @@ class RagSearchResponse(BaseModel):
 class RagContextResponse(BaseModel):
     query: str
     context: str
+
+
+# ---------------------------------------------------------------------------
+# Anexos do composer (chat/agente)
+# ---------------------------------------------------------------------------
+
+
+class AttachmentResponse(BaseModel):
+    id: str
+    filename: str
+    file_type: str
+    mime_type: str
+    kind: Literal["document", "image"]
+    file_size: int
+    width: int | None = None
+    height: int | None = None
+    created_at: str = ""
 
 
 class UploadDocumentResponse(BaseModel):
