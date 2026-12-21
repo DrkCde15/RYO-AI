@@ -123,9 +123,17 @@ class LegacyToolAdapter(BaseTool):
 
 
 def register_legacy_tools(registry: Any) -> int:
-    """Registra todas as ferramentas legadas no registry informado."""
+    """Registra as ferramentas legadas ausentes no registry informado.
+
+    Ferramentas já presentes (por exemplo, fakes de teste ou tools nativas
+    registradas previamente) são preservadas e não sobrescritas.
+    """
     from tools import TOOLS
 
+    registradas = 0
     for definition in TOOLS.values():
+        if hasattr(registry, "has") and registry.has(definition.name):
+            continue
         registry.register(LegacyToolAdapter(definition))
-    return len(TOOLS)
+        registradas += 1
+    return registradas

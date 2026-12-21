@@ -59,6 +59,7 @@ class AgentOrchestratorModule(Module):
         self._last_supervisor: Supervisor | None = None
         self._supervisor_lock = threading.RLock()
         self._active_supervisors: dict[str, Supervisor] = {}
+        self._legacy_tools_registered = False
 
     @property
     def registry(self) -> ToolRegistry:
@@ -108,6 +109,7 @@ class AgentOrchestratorModule(Module):
 
     def init(self) -> None:
         self._registry = ToolRegistry()
+        self._legacy_tools_registered = False
         self._history = ExecutionHistory(
             repository=self._resolve_optional("tool_execution_repository")
         )
@@ -153,21 +155,24 @@ class AgentOrchestratorModule(Module):
             return lambda prompt, username=None: gerar_resposta_ia(prompt, username=username or "")
 
     def _ensure_tools_registered(self) -> bool:
-        """Registra as ferramentas legadas na primeira execução do agente.
+        """Garante o registro das ferramentas legadas no registry do agente.
 
         O registro é lazy porque ``tools.py`` depende de bibliotecas de
         desktop/Windows que não devem ser exigidas apenas para iniciar o core.
+        Ferramentas de plugins podem já estar presentes no registry antes da
+        primeira execução do agente, então o registro legado não pode depender
+        de o registry estar vazio (apenas de ainda não ter sido feito).
         Retorna False se nenhuma ferramenta pôde ser carregada.
         """
-        if len(self._registry) > 0:
-            return True
-        try:
-            from core.agent.legacy_adapter import register_legacy_tools
+        if not self._legacy_tools_registered:
+            try:
+                from core.agent.legacy_adapter import register_legacy_tools
 
-            total = register_legacy_tools(self._registry)
-            logger.info("Registered %d legacy tools in the core registry", total)
-        except Exception as exc:
-            logger.warning("Could not register legacy tools: %s", exc)
+                total = register_legacy_tools(self._registry)
+                self._legacy_tools_registered = True
+                logger.info("Registered %d legacy tools in the core registry", total)
+            except Exception as exc:
+                logger.warning("Could not register legacy tools: %s", exc)
         return len(self._registry) > 0
 
     def run_agent(self, objective: str, username: str, token: str | None = None,

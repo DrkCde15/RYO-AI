@@ -526,6 +526,8 @@ Problemas/pendências conhecidos:
 | 5.5 | Validação nativa em modo dev | DONE | 5.1, 2.3.1 | `./ryo-ai` compilou `ryo-desktop` e abriu WebView + sidecar em porta dinâmica; `OPTIONS`/`GET /api/v1/auth/me` e catálogo de plugins responderam 200 via CORS |
 | 5.6 | Visual de conversa como agente de IA | DONE | 5.1 | `MessageBubble` com avatar e timestamp, `TypingIndicator` com animação de digitação, `ApprovalModal` para aprovação visível de tool-calls; animações `slideIn`/`bounce` e `prefers-reduced-motion`; `desktop/ui/src/components/{MessageBubble,TypingIndicator,ApprovalModal}.tsx` |
 | 5.7 | Acessibilidade e micro-interações | DONE | 5.1 | Contraste do placeholder, foco automático na paleta de comandos, `aria-label` em mensagens, suporte a `prefers-reduced-motion`; `styles.css` atualizado com camada `@layer utilities` |
+| 5.8 | Distribuição npm (`ryo-ai`) com bootstrap de dependências | DONE | 5.1 | `package.json`, `scripts/postinstall.js`, `.npmignore`; instalador instala Rust/Cargo, Tauri CLI, Python/.venv e sysroot local, avisando sobre dependências de sistema; tarball sanitizado (sem `.env`/SQLite) e `ryo-ai@1.0.2` publicada com modelo atualizado e correções do agente; versão `1.0.0` despublicada do registry |
+| 5.9 | Correção do modo agente com plugins ativos e análise de arquivos locais | DONE | 4.1, 5.1 | `core/agent/orchestrator.py`: registro legado independe de registry vazio (plugins já registrados não bloqueiam `list_files`/`analyze_file`); `core/agent/legacy_adapter.py`: ferramentas existentes não são sobrescritas; `commands/files.py` e `tools.py`: caminhos absolutos/pastas e `preapproved` sem duplo prompt; E2E `/api/v1/agent/stream` via token desktop aprovou `analyze_file` no PDF e retornou análise |
 
 ### Evidências da Fase 5
 
@@ -541,6 +543,9 @@ Arquivos modificados relevantes:
 
 - `launcher.py`, `ryo`, `ryo-ai`, `ryo-ai.cmd`, `tests/test_launchers.py`
 - `api/server.py`, `tests/test_desktop_api.py`, `.env.example`
+- `package.json`, `scripts/postinstall.js`, `.npmignore`
+- `core/agent/{orchestrator,legacy_adapter}.py`, `commands/files.py`, `tools.py`,
+  `tests/test_p0_regressions.py`
 - `desktop/ui/src/App.tsx`, `desktop/ui/src/styles.css`, `desktop/ui/src/main.tsx`,
   `desktop/ui/src/types.ts`,
   `desktop/ui/src/components/{TopBar,Composer,MessageList,MessageBubble,TypingIndicator,ApprovalModal}.tsx`
@@ -548,7 +553,10 @@ Arquivos modificados relevantes:
 
 Testes executados:
 
-- `.venv/bin/python -m pytest -q` — **507 passed**.
+- `.venv/bin/python -m pytest -q` — **511 passed**.
+- `.venv/bin/python -m pytest -q tests/test_p3_multiagent.py tests/test_p0_regressions.py tests/test_p1_agent.py tests/test_core_agent.py` — **184 passed**.
+- E2E do sidecar com token desktop e DB do app (cópia): `POST /api/v1/chat/stream` retornou tokens/done com `openai/gpt-oss-120b`; `POST /api/v1/agent/stream` aprovou `analyze_file` para o PDF em `~/Music` e concluiu com análise do documento.
+- `npm view ryo-ai versions dist-tags --json` — versões `0.0.0-stage`, `1.0.1`, `1.0.2`; `latest: 1.0.2`.
 - `cd desktop/ui && npm run typecheck` — ok.
 - `cd desktop/ui && npm run test:run` — **8 arquivos, 47 passed**.
 - `cd desktop/ui && npm run build` — ok (Vite dist gerado).
@@ -598,3 +606,6 @@ Problemas/pendências conhecidos:
 | 2026-12-20 | 5 | `.venv/bin/python -m pytest -q` | 507 passed |
 | 2026-12-20 | 5 | `cd desktop/ui && npm run typecheck && npm run test:run && npm run build && npm run check:api` | ok (8 arquivos, 47 testes, build ok, tipos em sincronia) |
 | 2026-12-20 | 5 | `./ryo-ai` (Tauri dev real, sysroot local) | `ryo-desktop` + WebView + sidecar; `/api/v1/auth/me` 200 |
+| 2026-12-21 | 5 | `.venv/bin/python -m pytest -q` | 511 passed |
+| 2026-12-21 | 5 | `cd desktop/ui && npm run typecheck && npm run test:run && npm run build && npm run check:api` | ok (8 arquivos, 47 testes, build ok, tipos em sincronia) |
+| 2026-12-21 | 5 | E2E sidecar desktop: `/chat/stream` e `/agent/stream` com aprovação de `analyze_file` | ok (chat `openai/gpt-oss-120b`; PDF analisado) |

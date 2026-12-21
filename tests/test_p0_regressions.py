@@ -251,3 +251,75 @@ class TestAdaptadorDeFerramentas:
         # O shim em agent.py captura RuntimeError e cai para o agente legado.
         with pytest.raises(RuntimeError, match="Nenhuma ferramenta"):
             modulo.run_agent("fazer algo", "julio")
+
+    def test_orchestrator_registra_legadas_mesmo_com_plugin_registrado(self, fake_tools):
+        from core.agent.orchestrator import AgentOrchestratorModule
+        from core.agent.registry import ToolRegistry
+        from core.agent.tool import BaseTool, ToolResult, ToolSpec
+
+        class PluginTool(BaseTool):
+            spec = ToolSpec(
+                name="plugin.demo.word_count",
+                description="Ferramenta de plugin",
+                parameters={},
+            )
+
+            def execute(self, args, ctx):
+                return ToolResult(observation="ok", status="success")
+
+        modulo = AgentOrchestratorModule(None)
+        modulo._registry = ToolRegistry()
+        modulo.registry.register(PluginTool())
+
+        assert modulo._ensure_tools_registered() is True
+        assert modulo.registry.has("plugin.demo.word_count")
+        assert modulo.registry.has("echo")
+        assert modulo.registry.has("sensitive")
+        assert len(modulo.registry) == 3
+
+
+class TestFerramentasDeArquivo:
+    def test_buscar_arquivo_aceita_caminho_absoluto(self, tmp_path):
+        from commands.files import buscar_arquivo_por_nome
+
+        arquivo = tmp_path / "sub" / "doc.pdf"
+        arquivo.parent.mkdir()
+        arquivo.write_bytes(b"%PDF-1.4")
+        assert buscar_arquivo_por_nome(str(arquivo)) == arquivo.resolve()
+
+    def test_listar_arquivos_aceita_pasta_absoluta(self, tmp_path):
+        from commands.files import listar_arquivos
+
+        pasta = tmp_path / "Music"
+        pasta.mkdir()
+        (pasta / "doc.pdf").write_bytes(b"%PDF")
+
+        class Match:
+            lastindex = 2
+
+            def group(self, index=0):
+                return {1: "pdf", 2: str(pasta)}.get(index, "")
+
+        saida = listar_arquivos(Match(), "alice")
+        assert "doc.pdf" in saida
+
+    def test_analisar_arquivos_preapproved_nao_pede_confirmacao(
+        self, tmp_path, monkeypatch
+    ):
+        from commands import files
+
+        arquivo = tmp_path / "doc.txt"
+        arquivo.write_text("conteudo", encoding="utf-8")
+        monkeypatch.setattr(files, "buscar_arquivo_por_nome", lambda nome: arquivo)
+        monkeypatch.setattr(
+            files, "gerar_resposta_ia", lambda prompt, session_id, username: "analise ok"
+        )
+
+        def fail_confirm(*args, **kwargs):
+            raise AssertionError("nao deveria pedir confirmacao")
+
+        monkeypatch.setattr(files, "_confirmar_analise", fail_confirm)
+        assert (
+            files.analisar_arquivos("doc.txt", "alice", preapproved=True)
+            == "analise ok"
+        )

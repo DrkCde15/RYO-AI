@@ -123,28 +123,59 @@ def criar_codigo(match, username, session_id=None, status=None):
 
 def listar_arquivos(match, username):
     extensao = (match.group(1) or "").lower().replace(".", "").strip() if hasattr(match, 'group') else ""
-    pasta = (match.group(2) or "Documentos").lower().strip() if hasattr(match, 'group') and match.lastindex >= 2 else "Documentos"
-    
+    pasta_bruta = (
+        (match.group(2) or "Documentos").strip()
+        if hasattr(match, 'group') and match.lastindex >= 2
+        else "Documentos"
+    )
+
     base_path = Path.home()
     nome_pasta = {
         "documentos": "Documents",
         "area de trabalho": "Desktop",
         "área de trabalho": "Desktop",
         "desktop": "Desktop",
-        "downloads": "Downloads"
-    }.get(pasta, pasta)
-    
-    diretorio = base_path / nome_pasta
+        "downloads": "Downloads",
+        "musicas": "Music",
+        "músicas": "Music",
+        "music": "Music",
+        "imagens": "Pictures",
+        "videos": "Videos",
+        "vídeos": "Videos",
+    }.get(pasta_bruta.lower())
+
+    if nome_pasta:
+        diretorio = base_path / nome_pasta
+    else:
+        candidato = Path(pasta_bruta).expanduser()
+        diretorio = candidato if candidato.is_absolute() else base_path / candidato
+
     if not diretorio.exists():
-        return f"A pasta '{nome_pasta}' não foi encontrada, senhor."
-    
+        return f"A pasta '{pasta_bruta}' não foi encontrada, senhor."
+
     try:
-        arquivos = list(diretorio.rglob(f"*.{extensao}")) if extensao else list(diretorio.rglob("*"))
+        if extensao:
+            arquivos = [
+                arq for arq in diretorio.rglob(f"*.{extensao}") if arq.is_file()
+            ]
+        else:
+            arquivos = [arq for arq in diretorio.rglob("*") if arq.is_file()]
         if not arquivos:
-            return f"Senhor, a pasta '{nome_pasta}' está vazia ou não contém arquivos '.{extensao}'."
-        
-        lista = "\n- " + "\n- ".join([str(arq.relative_to(base_path)) for arq in arquivos[:15]])
-        return f"Encontrei arquivos em '{nome_pasta}':\n{lista}"
+            if extensao:
+                return (
+                    f"Senhor, a pasta '{pasta_bruta}' está vazia ou não contém "
+                    f"arquivos '.{extensao}'."
+                )
+            return f"Senhor, a pasta '{pasta_bruta}' está vazia."
+
+        def _exibir(arq):
+            try:
+                return str(arq.relative_to(base_path))
+            except ValueError:
+                return str(arq)
+
+        lista = "\n- " + "\n- ".join([_exibir(arq) for arq in arquivos[:15]])
+        return f"Encontrei arquivos em '{pasta_bruta}':\n{lista}"
     except Exception as e:
         return f"Erro ao listar arquivos: {e}"
 
@@ -246,11 +277,31 @@ def ler_codigo(caminho: Path) -> str | None:
             return None
 
 def buscar_arquivo_por_nome(nome_arquivo, pasta_base=None):
+    bruto = str(nome_arquivo or "").strip()
+    if not bruto:
+        return None
+
     if pasta_base is None:
+        expandido = Path(bruto).expanduser()
+        tem_caminho = expandido.is_absolute() or "/" in bruto or "\\" in bruto
+        if tem_caminho:
+            candidato = (
+                expandido if expandido.is_absolute() else (Path.home() / expandido)
+            )
+            try:
+                if candidato.is_file():
+                    return candidato.resolve()
+            except OSError:
+                return None
+            return None
         pasta_base = Path.home() / "Documents"
-    for arquivo in pasta_base.rglob("*"):
-        if arquivo.name.lower() == nome_arquivo.lower():
-            return arquivo.resolve()
+
+    try:
+        for arquivo in Path(pasta_base).rglob("*"):
+            if arquivo.is_file() and arquivo.name.lower() == bruto.lower():
+                return arquivo.resolve()
+    except OSError:
+        return None
     return None
 
 def ler_docx(caminho):
@@ -297,14 +348,14 @@ def ler_pptx(caminho):
         return texto
     except Exception as e: return f"Erro: {e}"
 
-def analisar_arquivos(match, username, session_id=None, permitir_powershell=True):
+def analisar_arquivos(match, username, session_id=None, permitir_powershell=True, preapproved=False):
     try:
         nome_arquivo = match.group(1).strip() if hasattr(match, 'group') else match
         arquivo_encontrado = buscar_arquivo_por_nome(nome_arquivo)
         if not arquivo_encontrado:
-            return f"Não encontrei o arquivo '{nome_arquivo}' na pasta Documentos, senhor."
+            return f"Não encontrei o arquivo '{nome_arquivo}', senhor."
 
-        if not _confirmar_analise(match, username):
+        if not preapproved and not _confirmar_analise(match, username):
             return "Análise cancelada."
 
         sufixo = arquivo_encontrado.suffix.lower()

@@ -152,6 +152,7 @@ def execute_analyze_file(args, context):
         ToolInput(require_value(args, "file")),
         context.username,
         session_id=context.session_id,
+        preapproved=bool(getattr(context, "preapproved", False)),
     )
 
 
@@ -560,14 +561,16 @@ TOOLS = {
     ),
     "list_files": ToolDefinition(
         "list_files",
-        "Lista arquivos em uma pasta conhecida.",
-        {"folder": "Pasta alvo.", "extension": "Extensao opcional, sem ponto."},
+        "Lista arquivos em uma pasta. Aceita nome conhecido (Documentos, Downloads, "
+        "Desktop, Music) ou caminho completo da pasta.",
+        {"folder": "Pasta alvo (nome ou caminho completo).", "extension": "Extensao opcional, sem ponto."},
         execute_list_files,
     ),
     "analyze_file": ToolDefinition(
         "analyze_file",
-        "Analisa um arquivo da pasta Documentos (codigo, texto, PDF, DOCX, etc).",
-        {"file": "Nome do arquivo."},
+        "Analisa um arquivo local (codigo, texto, PDF, DOCX, etc). Aceita caminho "
+        "completo ou nome do arquivo na pasta Documentos.",
+        {"file": "Caminho completo do arquivo ou nome do arquivo."},
         execute_analyze_file,
         requires_confirmation=True,
     ),
