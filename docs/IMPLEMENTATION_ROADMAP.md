@@ -526,8 +526,9 @@ Problemas/pendências conhecidos:
 | 5.5 | Validação nativa em modo dev | DONE | 5.1, 2.3.1 | `./ryo-ai` compilou `ryo-desktop` e abriu WebView + sidecar em porta dinâmica; `OPTIONS`/`GET /api/v1/auth/me` e catálogo de plugins responderam 200 via CORS |
 | 5.6 | Visual de conversa como agente de IA | DONE | 5.1 | `MessageBubble` com avatar e timestamp, `TypingIndicator` com animação de digitação, `ApprovalModal` para aprovação visível de tool-calls; animações `slideIn`/`bounce` e `prefers-reduced-motion`; `desktop/ui/src/components/{MessageBubble,TypingIndicator,ApprovalModal}.tsx` |
 | 5.7 | Acessibilidade e micro-interações | DONE | 5.1 | Contraste do placeholder, foco automático na paleta de comandos, `aria-label` em mensagens, suporte a `prefers-reduced-motion`; `styles.css` atualizado com camada `@layer utilities` |
-| 5.8 | Distribuição npm (`ryo-ai`) com bootstrap de dependências | DONE | 5.1 | `package.json`, `scripts/postinstall.js`, `.npmignore`; instalador instala Rust/Cargo, Tauri CLI, Python/.venv e sysroot local, avisando sobre dependências de sistema; tarball sanitizado (sem `.env`/SQLite) e `ryo-ai@1.0.2` publicada com modelo atualizado e correções do agente; versão `1.0.0` despublicada do registry |
+| 5.8 | Distribuição npm (`ryo-ai`) com bootstrap de dependências | DONE | 5.1 | `package.json`, `scripts/postinstall.js`, `.npmignore`; instalador instala Rust/Cargo, Tauri CLI, Python/.venv e sysroot local, avisando sobre dependências de sistema; tarball sanitizado (sem `.env`/SQLite) e `ryo-ai@1.0.1` publicada; versão `1.0.0` despublicada do registry |
 | 5.9 | Correção do modo agente com plugins ativos e análise de arquivos locais | DONE | 4.1, 5.1 | `core/agent/orchestrator.py`: registro legado independe de registry vazio (plugins já registrados não bloqueiam `list_files`/`analyze_file`); `core/agent/legacy_adapter.py`: ferramentas existentes não são sobrescritas; `commands/files.py` e `tools.py`: caminhos absolutos/pastas e `preapproved` sem duplo prompt; E2E `/api/v1/agent/stream` via token desktop aprovou `analyze_file` no PDF e retornou análise |
+| 5.10 | Publicar `ryo-ai@1.0.2` com modelo atualizado e correções do agente | BLOCKED | 5.8, 5.9 | `package.json` em `1.0.2`, commit `7540175` e tarball validados (330 arquivos, sem `.env`/SQLite); bloqueado por 2FA do npm (`auth-and-writes`): executar `npm publish --otp=XXXXXX` na raiz do repo |
 
 ### Evidências da Fase 5
 
@@ -556,7 +557,7 @@ Testes executados:
 - `.venv/bin/python -m pytest -q` — **511 passed**.
 - `.venv/bin/python -m pytest -q tests/test_p3_multiagent.py tests/test_p0_regressions.py tests/test_p1_agent.py tests/test_core_agent.py` — **184 passed**.
 - E2E do sidecar com token desktop e DB do app (cópia): `POST /api/v1/chat/stream` retornou tokens/done com `openai/gpt-oss-120b`; `POST /api/v1/agent/stream` aprovou `analyze_file` para o PDF em `~/Music` e concluiu com análise do documento.
-- `npm view ryo-ai versions dist-tags --json` — versões `0.0.0-stage`, `1.0.1`, `1.0.2`; `latest: 1.0.2`.
+- `npm view ryo-ai versions dist-tags --json` — versões `0.0.0-stage`, `1.0.1`; `latest: 1.0.1` (publicação da `1.0.2` pendente de OTP 2FA).
 - `cd desktop/ui && npm run typecheck` — ok.
 - `cd desktop/ui && npm run test:run` — **8 arquivos, 47 passed**.
 - `cd desktop/ui && npm run build` — ok (Vite dist gerado).
@@ -567,6 +568,10 @@ Testes executados:
 
 Problemas/pendências conhecidos:
 
+- `ryo-ai@1.0.2` (modelo `openai/gpt-oss-120b` + correções do agente) está
+  preparada no repo/commit `7540175`, mas ainda não publicada no npm: o
+  registry exige OTP 2FA (`auth-and-writes`). Publicar com
+  `npm publish --otp=XXXXXX` na raiz do repositório.
 - Instalador empacotado do desktop (bundle Tauri `.deb`/AppImage/MSI) não foi
   gerado/validado; a validação nativa foi feita em `tauri dev`.
 - Este ambiente Linux não tem os pacotes `-dev` do sistema com `sudo`; o
