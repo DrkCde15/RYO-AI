@@ -46,13 +46,13 @@ API_KEY = (
     or os.getenv("API_KEY")
     or ""
 )
-MODEL_NAME = getattr(_settings, "model_name", "") or os.getenv("MODEL_NAME", "groq/compound-mini")
+MODEL_NAME = getattr(_settings, "model_name", "") or os.getenv("MODEL_NAME", "openai/gpt-oss-120b")
 
 PROVIDER_DEFAULTS = {
     "groq": {
         "base_url": getattr(_settings, "groq_base_url", "")
         or os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1"),
-        "model": "groq/compound-mini",
+        "model": "openai/gpt-oss-120b",
     },
     "openai": {
         "base_url": "https://api.openai.com/v1",

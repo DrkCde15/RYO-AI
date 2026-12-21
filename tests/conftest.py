@@ -30,7 +30,7 @@ except ImportError:
         ai_provider = "groq"
         api_groq = ""
         api_openai = ""
-        model_name = "groq/compound-mini"
+        model_name = "openai/gpt-oss-120b"
         groq_base_url = "https://api.groq.com/openai/v1"
         groq_timeout = 30
         fallback_provider = ""

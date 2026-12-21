@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     ai_provider: str = "groq"
     api_groq: str = ""
     api_openai: str = ""
-    model_name: str = "groq/compound-mini"
+    model_name: str = "openai/gpt-oss-120b"
     groq_base_url: str = "https://api.groq.com/openai/v1"
     groq_timeout: int = 30
     fallback_provider: str = ""

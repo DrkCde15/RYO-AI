@@ -25,7 +25,7 @@ _DEFAULT_PROVIDERS: dict[str, ProviderConfig] = {
     "groq": ProviderConfig(
         name="groq",
         base_url="https://api.groq.com/openai/v1",
-        default_model="groq/compound-mini",
+        default_model="openai/gpt-oss-120b",
         api_key_env="API_GROQ",
         rate_limit_rpm=30,
     ),

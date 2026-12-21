@@ -175,7 +175,7 @@ vez de quebrar a aplicação.
 # API Provider
 SECRET_KEY=seu_secret_aqui
 API_GROQ=sua_chave_groq
-MODEL_NAME=groq/compound-mini
+MODEL_NAME=openai/gpt-oss-120b
 GROQ_BASE_URL=https://api.groq.com/openai/v1
 GROQ_TIMEOUT=30
 RYO_DB_PATH=ryo.sqlite3

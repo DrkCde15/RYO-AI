@@ -13,7 +13,7 @@ def _setup():
     os.environ["SQLITE_DB_PATH"] = db_path
     os.environ["AI_PROVIDER"] = "groq"
     os.environ["API_GROQ"] = "test-key-123"
-    os.environ["MODEL_NAME"] = "groq/compound-mini"
+    os.environ["MODEL_NAME"] = "openai/gpt-oss-120b"
     yield
     if os.path.exists(db_path):
         os.remove(db_path)
@@ -54,7 +54,7 @@ def test_env_provider_resolution():
     provider = registry.create_from_env()
     assert provider is not None
     assert provider.config.name == "groq"
-    assert provider.model_name == "groq/compound-mini"
+    assert provider.model_name == "openai/gpt-oss-120b"
 
 
 def test_custom_provider_creation():
@@ -78,7 +78,7 @@ def test_gateway_provider_creation():
     provider = registry.create_from_env()
     assert provider is not None
     assert provider.config.name == "groq"
-    assert provider.model_name == "groq/compound-mini"
+    assert provider.model_name == "openai/gpt-oss-120b"
 
 
 def test_gateway_status():
@@ -88,7 +88,7 @@ def test_gateway_status():
     gateway = c.resolve("aigatewaymodule")
     status = gateway.get_status()
     assert status["disponivel"] is True
-    assert status["modelo"] == "groq/compound-mini"
+    assert status["modelo"] == "openai/gpt-oss-120b"
     assert status["provedor"] == "groq"
 
 
@@ -96,7 +96,7 @@ def test_ai_service_backward_compat():
     import ai_service
 
     assert ai_service.AI_PROVIDER == "groq"
-    assert ai_service.MODEL_NAME == "groq/compound-mini"
+    assert ai_service.MODEL_NAME == "openai/gpt-oss-120b"
     assert ai_service.brain is not None
     assert ai_service.brain.provider == "groq"
 
