@@ -179,7 +179,8 @@ class AgentOrchestratorModule(Module):
                   session_id: str | None = None, status: Any = None,
                   confirm_callback: Any = None,
                   task_id: str | None = None,
-                  run_id: str | None = None) -> str:
+                  run_id: str | None = None,
+                  approved_paths: Any = None) -> str:
         if not self._ensure_tools_registered():
             raise RuntimeError(
                 "Nenhuma ferramenta disponível para o agente; "
@@ -212,6 +213,9 @@ class AgentOrchestratorModule(Module):
             extra={"status": status},
             run_id=run_id or "",
             task_id=task_id or "",
+            approved_paths=frozenset(
+                str(path) for path in (approved_paths or ())
+            ),
         )
         result = agent.run(objective, ctx)
 

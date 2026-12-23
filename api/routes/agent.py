@@ -33,6 +33,7 @@ from api.sse import SSE_HEADERS, format_sse
 from modules.attachments.service import (
     AttachmentNotFoundError,
     build_agent_context,
+    get_attachment_path,
     resolve_attachments,
 )
 
@@ -77,6 +78,13 @@ def agent_stream(
     if attachment_context:
         objective = f"{objective.strip()}\n\n{attachment_context}"
 
+    # Anexos validados e pertencentes ao usuário podem ser lidos sem prompt:
+    # o consentimento é o próprio upload + pedido de análise. Nenhum outro
+    # caminho do sistema entra nesta lista.
+    approved_paths = frozenset(
+        str(get_attachment_path(row).resolve()) for row in attachment_rows
+    )
+
     events: queue.Queue = queue.Queue()
 
     def confirm_tool(tool_name: str, args: dict) -> bool:
@@ -96,6 +104,7 @@ def agent_stream(
                 username,
                 session_id=req.session_id,
                 confirm_callback=confirm_tool,
+                approved_paths=approved_paths,
             )
             events.put(("done", {"content": result}))
         except Exception as exc:

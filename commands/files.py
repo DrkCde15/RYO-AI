@@ -348,6 +348,42 @@ def ler_pptx(caminho):
         return texto
     except Exception as e: return f"Erro: {e}"
 
+def ler_imagem(caminho):
+    """Extrai metadados reais da imagem (sem inventar conteúdo visual)."""
+    try:
+        from PIL import Image, ExifTags
+    except ImportError:
+        return "Erro: Pillow não instalado para ler imagens."
+
+    try:
+        with Image.open(caminho) as imagem:
+            formato = imagem.format or "desconhecido"
+            largura, altura = imagem.size
+            modo = imagem.mode
+            exif = imagem.getexif()
+            campos = []
+            for tag_id, valor in exif.items():
+                nome = ExifTags.TAGS.get(tag_id, str(tag_id))
+                if nome in ("Make", "Model", "DateTime", "DateTimeOriginal",
+                            "ImageDescription", "Artist", "Software", "Orientation"):
+                    texto = str(valor).strip()
+                    if texto:
+                        campos.append(f"{nome}: {texto}")
+        detalhes = (
+            f"Imagem {formato}, {largura}x{altura} pixels, modo de cor {modo}, "
+            f"{os.path.getsize(caminho)} bytes."
+        )
+        if campos:
+            detalhes += "\nEXIF: " + "; ".join(campos)
+        detalhes += (
+            "\nO provedor de texto atual não interpreta o conteúdo visual da "
+            "imagem; baseie-se apenas nos metadados acima e não descreva nem "
+            "invente elementos visuais."
+        )
+        return detalhes
+    except Exception as e:
+        return f"Erro: {e}"
+
 def analisar_arquivos(match, username, session_id=None, permitir_powershell=True, preapproved=False):
     try:
         nome_arquivo = match.group(1).strip() if hasattr(match, 'group') else match
@@ -369,6 +405,9 @@ def analisar_arquivos(match, username, session_id=None, permitir_powershell=True
         elif sufixo == ".pdf": conteudo = ler_pdf(arquivo_encontrado)
         elif sufixo in [".xlsx", ".xls"]: conteudo = ler_excel(arquivo_encontrado)
         elif sufixo == ".pptx": conteudo = ler_pptx(arquivo_encontrado)
+        elif sufixo in [".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"]:
+            conteudo = ler_imagem(arquivo_encontrado)
+            tipo = "imagem"
         elif sufixo in CODE_EXTENSIONS:
             conteudo = ler_codigo(arquivo_encontrado)
             tipo = LINGUAGENS_POR_EXTENSAO.get(sufixo, "código")

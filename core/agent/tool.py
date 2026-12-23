@@ -63,6 +63,10 @@ class ToolContext:
     approval_callback: Callable[[str, dict[str, Any]], bool] | None = None
     cancel_event: Any = None
     approved_tools: set[str] = field(default_factory=set)
+    """Caminhos absolutos de anexos do próprio usuário, pré-autorizados
+    somente para leitura pela ferramenta ``analyze_file``. Qualquer outro
+    caminho continua exigindo aprovação explícita."""
+    approved_paths: frozenset[str] = field(default_factory=frozenset)
 
     def has_permission(self, permission: str) -> bool:
         if self.permissions is None:

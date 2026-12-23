@@ -422,10 +422,24 @@ def build_chat_context(attachments: list[dict[str, Any]]) -> str:
             dims = ""
             if row.get("width") and row.get("height"):
                 dims = f", {row['width']}x{row['height']}"
+            extra = ""
+            stored = get_attachment_path(row)
+            try:
+                from commands.files import ler_imagem
+
+                metadata = ler_imagem(stored)
+                if metadata and not metadata.startswith("Erro:"):
+                    extra = "\n" + "\n".join(
+                        line for line in metadata.splitlines()
+                        if "não interpreta" not in line
+                    )
+            except Exception:
+                pass
             body = (
-                f"Imagem{dims}. O modelo de texto atual não interpreta o conteúdo "
-                "visual da imagem; não descreva nem invente elementos visuais que "
-                "não estejam no texto."
+                f"Imagem{dims}.{extra}\n"
+                "O modelo de texto atual não interpreta o conteúdo visual da "
+                "imagem; baseie-se apenas nos metadados acima e não descreva "
+                "nem invente elementos visuais."
             )
         else:
             text = (row.get("extracted_text") or "").strip()

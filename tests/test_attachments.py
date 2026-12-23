@@ -365,6 +365,7 @@ def test_agente_injeta_caminho_dos_anexos_no_objetivo(attachment_client, monkeyp
         session_id=None,
         status=None,
         confirm_callback=None,
+        approved_paths=None,
     ):
         captured["objective"] = objective
         captured["username"] = username
@@ -414,3 +415,159 @@ def test_limite_de_anexos_por_requisicao(attachment_client):
 
     with pytest.raises(InvalidAttachmentError):
         resolve_attachments([f"id-{i}" for i in range(11)], DESKTOP_USER)
+
+
+def test_agente_preautoriza_apenas_caminho_do_anexo(attachment_client, monkeypatch):
+    from core import get_container
+
+    client, tmp_path = attachment_client
+    record = _upload_ok(
+        client, "briefing.txt", b"Prazo final: sexta-feira", "text/plain"
+    )
+
+    captured: dict[str, object] = {}
+
+    def fake_run_agent(
+        objective,
+        username,
+        token=None,
+        session_id=None,
+        status=None,
+        confirm_callback=None,
+        approved_paths=None,
+    ):
+        captured["approved_paths"] = approved_paths
+        return "ok"
+
+    monkeypatch.setattr(
+        get_container().resolve("agent_orchestrator"), "run_agent", fake_run_agent
+    )
+
+    with client.stream(
+        "POST",
+        "/api/v1/agent/stream",
+        headers=_auth(),
+        json={"objective": "Analise", "attachment_ids": [record["id"]]},
+    ) as response:
+        assert response.status_code == 200
+        events = _parse_sse("".join(response.iter_text()))
+
+    expected = str(tmp_path / "attachments" / f"{record['id']}.txt")
+    assert captured["approved_paths"] == frozenset({expected})
+    assert all(event != "approval_request" for event, _ in events)
+
+
+def test_agente_analisa_anexo_direto_sem_approval_request(attachment_client, monkeypatch):
+    """Fluxo completo do agente: lê o anexo sem emitir approval_request."""
+    from core import get_container
+
+    client, tmp_path = attachment_client
+    record = _upload_ok(
+        client, "briefing.txt", b"Prazo final: sexta-feira", "text/plain"
+    )
+    attachment_path = str(tmp_path / "attachments" / f"{record['id']}.txt")
+
+    calls = {"n": 0}
+
+    def fake_ai(prompt, username=None):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return json.dumps(
+                {
+                    "thought": "ler anexo",
+                    "done": False,
+                    "action": {"tool": "analyze_file", "args": {"file": attachment_path}},
+                }
+            )
+        return json.dumps(
+            {"thought": "pronto", "done": True, "final": "Prazo: sexta-feira"}
+        )
+
+    monkeypatch.setattr("commands.files.gerar_resposta_ia", fake_ai)
+    orchestrator = get_container().resolve("agent_orchestrator")
+    monkeypatch.setattr(orchestrator, "_get_ai_complete", lambda: fake_ai)
+
+    with client.stream(
+        "POST",
+        "/api/v1/agent/stream",
+        headers=_auth(),
+        json={"objective": "Analise o briefing", "attachment_ids": [record["id"]]},
+    ) as response:
+        assert response.status_code == 200
+        events = _parse_sse("".join(response.iter_text()))
+
+    nomes = [nome for nome, _ in events]
+    assert "approval_request" not in nomes
+    assert ("done", {"content": "Prazo: sexta-feira"}) in events
+    assert calls["n"] == 2
+
+
+def test_executor_nao_pede_aprovacao_para_anexo_mas_exige_para_outro_caminho(tmp_path):
+    from core.agent.executor import Executor
+    from core.agent.registry import ToolRegistry
+    from core.agent.tool import BaseTool, ToolContext, ToolResult, ToolSpec
+
+    allowed = tmp_path / "anexo.txt"
+    allowed.write_text("conteudo do anexo", encoding="utf-8")
+    other = tmp_path / "secreto.txt"
+    other.write_text("outro arquivo", encoding="utf-8")
+
+    class SensitiveReader(BaseTool):
+        spec = ToolSpec(
+            name="analyze_file",
+            description="Lê arquivo",
+            parameters={"file": "str"},
+            requires_confirmation=True,
+            permissions=("tools:use",),
+        )
+
+        def execute(self, args, ctx):
+            return ToolResult(f"li {args['file']}")
+
+    registry = ToolRegistry()
+    registry.register(SensitiveReader())
+    calls: list[str] = []
+    executor = Executor(
+        registry,
+        confirm_callback=lambda name, args: calls.append(name) or True,
+    )
+
+    ctx = ToolContext(
+        username=DESKTOP_USER,
+        permissions=frozenset({"tools:use"}),
+        approved_paths=frozenset({str(allowed.resolve())}),
+    )
+    result = executor.execute_step("analyze_file", {"file": str(allowed)}, ctx)
+    assert result.status == "success"
+    assert calls == []
+    assert "li" in result.observation
+
+    result2 = executor.execute_step("analyze_file", {"file": str(other)}, ctx)
+    assert result2.status == "success"
+    assert calls == ["analyze_file"]
+
+
+def test_ler_imagem_e_analisar_arquivos_com_preapproved(monkeypatch, tmp_path):
+    from commands.files import analisar_arquivos, ler_imagem
+
+    caminho = tmp_path / "foto.png"
+    caminho.write_bytes(_png_bytes(6, 4))
+
+    metadata = ler_imagem(str(caminho))
+    assert "PNG" in metadata
+    assert "6x4" in metadata
+    assert "RGB" in metadata
+    assert "não interpreta o conteúdo visual" in metadata
+
+    captured: dict[str, str] = {}
+
+    def fake_ia(prompt, session_id=None, username=None):
+        captured["prompt"] = prompt
+        return "análise concluída"
+
+    monkeypatch.setattr("commands.files.gerar_resposta_ia", fake_ia)
+    from tools import ToolInput
+
+    resposta = analisar_arquivos(ToolInput(str(caminho)), DESKTOP_USER, preapproved=True)
+    assert resposta == "análise concluída"
+    assert "Imagem PNG, 6x4 pixels" in captured["prompt"]

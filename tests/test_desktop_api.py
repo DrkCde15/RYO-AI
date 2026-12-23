@@ -198,7 +198,7 @@ def test_agent_stream_emite_approval_request_e_done(desktop_client, monkeypatch)
     orchestrator = get_container().resolve("agent_orchestrator")
 
     def fake_run_agent(objective, username, token=None, session_id=None, status=None,
-                       confirm_callback=None):
+                       confirm_callback=None, approved_paths=None):
         assert confirm_callback is not None
         liberado = confirm_callback("demo_tool", {"x": 1})
         return f"resultado:{liberado}"

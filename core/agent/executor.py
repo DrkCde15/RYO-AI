@@ -39,6 +39,26 @@ logger = logging.getLogger(__name__)
 
 OBSERVATION_TEMPLATE = "{step_index}. {tool_name} [{status}]: {observation}"
 
+# Ferramentas de leitura que podem operar sem prompt quando o alvo é um
+# anexo explicitamente enviado pelo próprio usuário nesta requisição.
+_READ_ATTACHMENT_TOOLS = frozenset({"analyze_file", "analyse_code", "analyze_code"})
+
+
+def _is_approved_attachment_path(args: dict[str, Any], ctx: ToolContext) -> bool:
+    """Só autoriza o arquivo exato que está em ``ctx.approved_paths``."""
+    if not ctx.approved_paths:
+        return False
+    raw = str(args.get("file") or "").strip()
+    if not raw:
+        return False
+    try:
+        from pathlib import Path
+
+        candidate = Path(raw).expanduser().resolve(strict=False)
+    except (OSError, ValueError):
+        return False
+    return str(candidate) in ctx.approved_paths
+
 
 def format_observation(step_index: int, tool_name: str, status: str, observation: str) -> str:
     return OBSERVATION_TEMPLATE.format(
@@ -353,8 +373,21 @@ class Executor:
                 },
             )
 
+            # Anexos enviados pelo próprio usuário e validados pelo backend
+            # são lidos diretamente: o consentimento já foi dado ao anexar o
+            # arquivo e pedir a análise. Qualquer outro caminho exige aprovação.
+            preapproved_attachment = (
+                tool_name in _READ_ATTACHMENT_TOOLS
+                and _is_approved_attachment_path(validated_args, ctx)
+            )
+            if preapproved_attachment:
+                record.transition(ToolExecutionState.APPROVED, status="approved")
+                self._history.record(record)
+                execution_ctx = replace(ctx, approved_tools=set(ctx.approved_tools))
+                execution_ctx.approved_tools.add(tool_name)
+                approved = True
             # Sem callback explícito não existe aprovação possível: negar.
-            if callback is None:
+            elif callback is None:
                 return self._finish(
                     record,
                     ctx,
@@ -364,11 +397,12 @@ class Executor:
                     error="approval_callback_missing",
                 )
 
-            try:
-                approved = bool(callback(tool_name, validated_args))
-            except Exception as exc:
-                logger.warning("Callback de aprovacao falhou para %s: %s", tool_name, exc)
-                approved = False
+            else:
+                try:
+                    approved = bool(callback(tool_name, validated_args))
+                except Exception as exc:
+                    logger.warning("Callback de aprovacao falhou para %s: %s", tool_name, exc)
+                    approved = False
             if not approved:
                 return self._finish(
                     record,
