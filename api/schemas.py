@@ -990,3 +990,59 @@ class ObservabilitySummaryResponse(BaseModel):
     spans_buffered: int = 0
     metrics_series: int = 0
     exporters: str = "memory"
+
+
+# ---------------------------------------------------------------------------
+# Configuração de IA (provedor, chave de API e modelo) pelo Settings do desktop
+# ---------------------------------------------------------------------------
+
+
+class AIProviderOption(BaseModel):
+    name: str
+    label: str
+    default_model: str
+    base_url: str
+    api_key_env: str
+    configured: bool
+
+
+class AISettingsStatus(BaseModel):
+    provider: str
+    model_name: str
+    base_url: str | None = None
+    has_api_key: bool = False
+    api_key_masked: str | None = None
+    source: Literal["user", "env"] = "env"
+
+
+class AISettingsResponse(BaseModel):
+    providers: list[AIProviderOption] = Field(default_factory=list)
+    active: AISettingsStatus | None = None
+
+
+class AISettingsUpdateRequest(BaseModel):
+    provider: str = Field(min_length=1, max_length=40)
+    api_key: str = Field(min_length=1, max_length=512)
+    model_name: str = Field(min_length=1, max_length=200)
+    base_url: str | None = Field(default=None, max_length=300)
+
+    @field_validator("provider", "api_key", "model_name", "base_url")
+    @classmethod
+    def _strip(cls, value: str | None) -> str | None:
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("provider")
+    @classmethod
+    def _lower_provider(cls, value: str) -> str:
+        return value.lower()
+
+    @field_validator("base_url")
+    @classmethod
+    def _validate_base_url(cls, value: str | None) -> str | None:
+        if value is None or value == "":
+            return None
+        if not (value.startswith("https://") or value.startswith("http://")):
+            raise ValueError("base_url deve começar com http:// ou https://")
+        if any(ch.isspace() for ch in value):
+            raise ValueError("base_url não pode conter espaços")
+        return value

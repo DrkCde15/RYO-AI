@@ -928,6 +928,21 @@ export function App() {
         open={settingsOpen}
         theme={theme}
         onThemeChange={setTheme}
+        onLoadAISettings={() => {
+          const client = clientRef.current;
+          if (!client) throw new Error("não conectado ao backend");
+          return client.getAISettings();
+        }}
+        onSaveAISettings={(payload) => {
+          const client = clientRef.current;
+          if (!client) throw new Error("não conectado ao backend");
+          return client.saveAISettings(payload);
+        }}
+        onDeleteAISettings={async () => {
+          const client = clientRef.current;
+          if (!client) throw new Error("não conectado ao backend");
+          await client.deleteAISettings();
+        }}
         onClose={() => setSettingsOpen(false)}
       />
       {approval && (

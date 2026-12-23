@@ -1119,6 +1119,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/ai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Ai Settings */
+        get: operations["get_ai_settings_api_v1_settings_ai_get"];
+        /** Save Ai Settings */
+        put: operations["save_ai_settings_api_v1_settings_ai_put"];
+        post?: never;
+        /** Delete Ai Settings */
+        delete: operations["delete_ai_settings_api_v1_settings_ai_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routes": {
         parameters: {
             query?: never;
@@ -1157,6 +1176,60 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AIProviderOption */
+        AIProviderOption: {
+            /** Name */
+            name: string;
+            /** Label */
+            label: string;
+            /** Default Model */
+            default_model: string;
+            /** Base Url */
+            base_url: string;
+            /** Api Key Env */
+            api_key_env: string;
+            /** Configured */
+            configured: boolean;
+        };
+        /** AISettingsResponse */
+        AISettingsResponse: {
+            /** Providers */
+            providers?: components["schemas"]["AIProviderOption"][];
+            active?: components["schemas"]["AISettingsStatus"] | null;
+        };
+        /** AISettingsStatus */
+        AISettingsStatus: {
+            /** Provider */
+            provider: string;
+            /** Model Name */
+            model_name: string;
+            /** Base Url */
+            base_url?: string | null;
+            /**
+             * Has Api Key
+             * @default false
+             */
+            has_api_key: boolean;
+            /** Api Key Masked */
+            api_key_masked?: string | null;
+            /**
+             * Source
+             * @default env
+             * @enum {string}
+             */
+            source: "user" | "env";
+        };
+        /** AISettingsUpdateRequest */
+        AISettingsUpdateRequest: {
+            /** Provider */
+            provider: string;
+            /** Api Key */
+            api_key: string;
+            /** Model Name */
+            model_name: string;
+            /** Base Url */
+            base_url?: string | null;
+        };
         /** AgentApprovalRequestEvent */
         AgentApprovalRequestEvent: {
             /** Approval Id */
@@ -7275,6 +7348,169 @@ export interface operations {
             };
             /** @description Serviço temporariamente indisponível */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_ai_settings_api_v1_settings_ai_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AISettingsResponse"];
+                };
+            };
+            /** @description Autenticação necessária ou token inválido */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Permissão negada */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Erro interno do servidor */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    save_ai_settings_api_v1_settings_ai_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AISettingsUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AISettingsStatus"];
+                };
+            };
+            /** @description Requisição inválida */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Autenticação necessária ou token inválido */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Permissão negada */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Erro de validação de entrada */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorResponse"];
+                };
+            };
+            /** @description Erro interno do servidor */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    delete_ai_settings_api_v1_settings_ai_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageResponse"];
+                };
+            };
+            /** @description Autenticação necessária ou token inválido */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Permissão negada */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Erro interno do servidor */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

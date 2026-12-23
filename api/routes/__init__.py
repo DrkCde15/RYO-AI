@@ -13,6 +13,7 @@ from api.routes.plugins import router as plugins_router
 from api.routes.workflows import router as workflows_router
 from api.routes.scheduler import router as scheduler_router
 from api.routes.observability import router as observability_router
+from api.routes.ai_settings import router as ai_settings_router
 from api.schemas import MessageResponse
 
 router = APIRouter()
@@ -32,6 +33,7 @@ router.include_router(scheduler_router, prefix="/scheduler", tags=["Scheduler"])
 router.include_router(
     observability_router, prefix="/observability", tags=["Observabilidade"]
 )
+router.include_router(ai_settings_router, prefix="/settings/ai", tags=["Configurações de IA"])
 
 
 @router.get("/routes", response_model=MessageResponse)

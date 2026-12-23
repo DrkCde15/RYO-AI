@@ -1,5 +1,8 @@
 import { consumeSSEStream, type SSEHandlers } from "./sse";
 import type {
+  AISettingsResponse,
+  AISettingsStatus,
+  AISettingsUpdateRequest,
   AgentEventMap,
   AgentRequest,
   ApprovalResponse,
@@ -152,6 +155,23 @@ export class ApiClient {
 
   me(): Promise<UserInfo> {
     return this.json<UserInfo>("/api/v1/auth/me");
+  }
+
+  getAISettings(): Promise<AISettingsResponse> {
+    return this.json<AISettingsResponse>("/api/v1/settings/ai");
+  }
+
+  saveAISettings(payload: AISettingsUpdateRequest): Promise<AISettingsStatus> {
+    return this.json<AISettingsStatus>("/api/v1/settings/ai", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  deleteAISettings(): Promise<{ message: string }> {
+    return this.json<{ message: string }>("/api/v1/settings/ai", {
+      method: "DELETE",
+    });
   }
 
   resolveApproval(

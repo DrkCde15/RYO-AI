@@ -88,3 +88,8 @@ export interface SupervisorEventMap {
 export type EventHandlers<Events> = {
   [K in keyof Events]?: (data: Events[K]) => void | Promise<void>;
 };
+
+export type AIProviderOption = Schema["AIProviderOption"];
+export type AISettingsStatus = Schema["AISettingsStatus"];
+export type AISettingsResponse = Schema["AISettingsResponse"];
+export type AISettingsUpdateRequest = Schema["AISettingsUpdateRequest"];

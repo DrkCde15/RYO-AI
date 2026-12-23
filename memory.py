@@ -560,6 +560,16 @@ def usuario_tem_credenciais_ia(username: str) -> bool:
     return obter_credenciais_ia(username) is not None
 
 
+def remover_credenciais_ia(username: str) -> bool:
+    executar_query(
+        "DELETE FROM ai_credentials WHERE username=?",
+        (username,),
+        commit=True,
+    )
+    registrar_log(username, "Credenciais de IA removidas")
+    return True
+
+
 def criar_tarefa_agente(username: str, objective: str):
     task_id = str(uuid.uuid4())
     executar_query(

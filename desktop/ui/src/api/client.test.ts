@@ -92,6 +92,58 @@ describe("ApiClient", () => {
     expect(JSON.parse(String(calls[2].init.body))).toEqual({ approved: true });
   });
 
+  it("get, save e delete de configurações de IA usam os endpoints e métodos corretos", async () => {
+    const calls: Array<{ url: string; init: RequestInit }> = [];
+    mockFetch((url, init) => {
+      calls.push({ url, init });
+      if (url.endsWith("/settings/ai") && (!init.method || init.method === "GET")) {
+        return jsonResponse({
+          providers: [],
+          active: {
+            provider: "groq",
+            model_name: "openai/gpt-oss-120b",
+            has_api_key: false,
+            source: "env",
+          },
+        });
+      }
+      if (url.endsWith("/settings/ai") && init.method === "PUT") {
+        return jsonResponse({
+          provider: "openai",
+          model_name: "gpt-4o-mini",
+          has_api_key: true,
+          api_key_masked: "••••5678",
+          source: "user",
+        });
+      }
+      if (url.endsWith("/settings/ai") && init.method === "DELETE") {
+        return jsonResponse({ message: "removido" });
+      }
+      throw new Error(`URL inesperada: ${url}`);
+    });
+
+    const client = new ApiClient({ baseUrl: "http://api", token: "tok" });
+    const loaded = await client.getAISettings();
+    expect(loaded.active?.provider).toBe("groq");
+
+    const saved = await client.saveAISettings({
+      provider: "openai",
+      api_key: "sk-secreta-5678",
+      model_name: "gpt-4o-mini",
+    });
+    expect(saved.api_key_masked).toBe("••••5678");
+
+    const removed = await client.deleteAISettings();
+    expect(removed.message).toBe("removido");
+
+    expect(calls.map((c) => c.init.method ?? "GET")).toEqual(["GET", "PUT", "DELETE"]);
+    expect(JSON.parse(String(calls[1].init.body))).toEqual({
+      provider: "openai",
+      api_key: "sk-secreta-5678",
+      model_name: "gpt-4o-mini",
+    });
+  });
+
   it("converte erros HTTP em ApiError com detail", async () => {
     mockFetch(() => jsonResponse({ detail: "Credenciais inválidas" }, 401, "Unauthorized"));
     const client = new ApiClient({ baseUrl: "http://api", token: "" });
