@@ -188,6 +188,27 @@ remoção, erro/bloqueio e envio de `attachment_ids` em chat/agente), paleta de
 comandos (`Ctrl/⌘ K`), comandos slash no composer, atalhos de teclado,
 preferências e alternância de tema claro/escuro.
 
+## Provedor, chave de API e modelo em Preferências
+
+`Ctrl/⌘ ,` abre as Preferências com a seção **Provedor de IA**:
+
+- **Provedores**: Groq, OpenAI, OpenRouter e personalizado (OpenAI-compatible,
+  com `base_url` obrigatória).
+- **Modelo**: campo livre pré-preenchido com o modelo padrão do provedor
+  escolhido (`openai/gpt-oss-120b` para Groq, `gpt-4o-mini` para OpenAI/OpenRouter).
+- **Chave de API**: campo com opção mostrar/ocultar. A chave é enviada uma
+  única vez para `PUT /api/v1/settings/ai`, armazenada criptografada na tabela
+  `ai_credentials` do SQLite do backend e **nunca devolvida ao frontend**
+  (apenas máscara `••••1234`).
+- **Precedência**: as credenciais do usuário têm prioridade sobre as variáveis
+  de ambiente (`ProviderRegistry.resolve(username)`), valendo imediatamente
+  para `/api/v1/chat/stream` e `/api/v1/agent/stream`.
+- **Remoção**: o botão "Remover chave" (`DELETE /api/v1/settings/ai`) volta a
+  usar a configuração do ambiente.
+- **RBAC**: leitura exige `chat:read`; salvar/remover exige `chat:send`.
+
+Endpoints: `GET`, `PUT` e `DELETE /api/v1/settings/ai` (`api/routes/ai_settings.py`).
+
 ## Anexos no composer (`+`)
 
 O botão `+` (ícone `plus`, ao lado do indicador de modo) abre o seletor nativo
@@ -212,9 +233,15 @@ navegador definir o boundary multipart).
   documento é injetado como contexto da última mensagem do usuário; no modo
   agente, o caminho absoluto do anexo é informado no objetivo para uso por
   ferramentas como `analyze_file`.
-- **Imagens**: como o provedor atual é texto-only, a imagem é enviada com
-  metadados/dimensões e uma instrução explícita para o modelo não inventar
-  conteúdo visual; OCR/análise visual não estão habilitados.
+- **Análise direta sem aprovação**: os caminhos exatos dos anexos validados e
+  pertencentes ao usuário são pré-autorizados apenas para leitura
+  (`analyze_file`) naquela requisição; o agente analisa o anexo sem abrir
+  diálogo de aprovação. Qualquer outro caminho do sistema continua exigindo
+  confirmação explícita (`confirm_tool`).
+- **Imagens**: `analyze_file` lê metadados reais via Pillow (formato,
+  dimensões, modo de cor e EXIF) e os injeta no contexto do chat/agente, com
+  instrução explícita para o modelo não inventar conteúdo visual; OCR/análise
+  visual não estão habilitados no provedor texto-only atual.
 
 Testes dedicados: `desktop/ui/src/attachments.test.ts`,
 `desktop/ui/src/api/client.test.ts`, `desktop/ui/src/App.test.tsx` e

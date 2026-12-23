@@ -530,6 +530,9 @@ Problemas/pendências conhecidos:
 | 5.9 | Correção do modo agente com plugins ativos e análise de arquivos locais | DONE | 4.1, 5.1 | `core/agent/orchestrator.py`: registro legado independe de registry vazio (plugins já registrados não bloqueiam `list_files`/`analyze_file`); `core/agent/legacy_adapter.py`: ferramentas existentes não são sobrescritas; `commands/files.py` e `tools.py`: caminhos absolutos/pastas e `preapproved` sem duplo prompt; E2E `/api/v1/agent/stream` via token desktop aprovou `analyze_file` no PDF e retornou análise |
 | 5.10 | Publicar `ryo-ai@1.0.2` com modelo atualizado e correções do agente | BLOCKED | 5.8, 5.9 | `package.json` em `1.0.2`, commit `7540175` e tarball validados (330 arquivos, sem `.env`/SQLite); bloqueado por 2FA do npm (`auth-and-writes`): executar `npm publish --otp=XXXXXX` na raiz do repo |
 | 5.11 | Upload de arquivos e imagens pelo botão `+` do composer | DONE | 5.1, 5.9 | `POST /api/v1/attachments` multipart com RBAC `chat:send`, allowlist de documentos/imagens, limite de 20 MB (`RYO_ATTACHMENT_MAX_BYTES`), extração real de PDF/DOCX/PPTX/texto e dimensões de imagem via Pillow; `modules/attachments/service.py` + tabela `attachments` isolam por dono e injetam contexto no chat (texto extraído) e no agente (caminho para tools); UI com botão `+`, input `multiple`, chips/prévias `blob:`, remoção, bloqueio em erro e envio via `FormData` em chat/agente; `tests/test_attachments.py`, `desktop/ui/src/attachments.test.ts`, `client.test.ts`, `App.test.tsx` |
+| 5.12 | Seletor nativo Tauri e aprovação de ferramentas para análise de anexos | DONE | 5.9, 5.11 | `desktop/src-tauri/src/main.rs`: comando `select_files` usa `tauri-plugin-dialog` (`blocking_pick_files`, múltipla seleção), lê apenas arquivos escolhidos pelo usuário, valida extensão/tamanho (20 MB) e devolve bytes em base64; `desktop/ui/src/desktop/bridge.ts` converte para `File` e envia via `FormData`; progresso, deduplicação e tratamento de erro no `Composer.tsx`/`App.tsx`; aprovação de tools no desktop usa diálogo nativo `confirm_tool` (sem modal HTML), timeout aumentado para 600 s (`api/routes/agent.py`) e mensagem clara quando a aprovação expira (404); `ApprovalModal.tsx` corrigido para "expira e nega"; testes `App.test.tsx`, `bridge.test.ts`, `test_p2_desktop_rust.py`, `test_p3_multiagent.py` |
+| 5.13 | Análise direta de anexos no agente sem prompt e leitura de imagens | DONE | 5.11, 5.12 | `ToolContext.approved_paths` + `Executor._is_approved_attachment_path` pré-autorizam somente os caminhos exatos dos anexos validados do próprio usuário para `analyze_file`/`analyze_code` (sem `approval_request`); qualquer outro caminho continua exigindo `confirm_tool`; `api/routes/agent.py` calcula `approved_paths` via `get_attachment_path`; `commands/files.py:ler_imagem` extrai formato/dimensões/modo/EXIF via Pillow, `analisar_arquivos` aceita PNG/JPG/JPEG/WEBP/GIF/BMP e `build_chat_context` injeta esses metadados reais sem inventar conteúdo visual; `tests/test_attachments.py` (16 testes) |
+| 5.14 | Provedor, chave de API e modelo nas Preferências do desktop | DONE | 2.3.1, 5.1 | `api/routes/ai_settings.py`: `GET`/`PUT`/`DELETE /api/v1/settings/ai` com RBAC (`chat:read`/`chat:send`), validação de provedor/modelo/`base_url`, máscara da chave (`••••1234`) sem devolução em claro e remoção (`memory.remover_credenciais_ia`); reaproveita `salvar_credenciais_ia` criptografado e precedência em `ProviderRegistry.resolve(username)`; `SettingsDialog.tsx` com seção Provedor de IA (select, modelo, chave com mostrar/ocultar, URL base, salvar/remover) e `ApiClient` correspondente; contrato OpenAPI regenerado; `tests/test_ai_settings.py`, `SettingsDialog.test.tsx`, `client.test.ts` |
 
 ### Evidências da Fase 5
 
@@ -572,9 +575,15 @@ Testes executados:
 - E2E do sidecar com token desktop e DB do app (cópia): `POST /api/v1/chat/stream` retornou tokens/done com `openai/gpt-oss-120b`; `POST /api/v1/agent/stream` aprovou `analyze_file` para o PDF em `~/Music` e concluiu com análise do documento.
 - `npm view ryo-ai versions dist-tags --json` — versões `0.0.0-stage`, `1.0.1`; `latest: 1.0.1` (publicação da `1.0.2` pendente de OTP 2FA).
 - `cd desktop/ui && npm run typecheck` — ok.
-- `cd desktop/ui && npm run test:run` — **9 arquivos, 56 passed**.
+- `cd desktop/ui && npm run test:run` — **9 arquivos, 59 passed**.
 - `cd desktop/ui && npm run build` — ok (Vite dist gerado).
 - `cd desktop/ui && npm run check:api` — tipos TS em sincronia.
+- `cargo check` (via sysroot do launcher) — `ryo-desktop` compila com `select_files`.
+- E2E do agente com anexo e aprovação em tempo real (backend isolado com DB do
+  app em cópia): `POST /api/v1/agent/stream` emitiu `approval_request` para
+  `analyze_file` no PDF anexado, `POST /api/v1/agent/approvals/{id}` com
+  `approved: true` retornou 200 e o stream concluiu com
+  `"Existem 14 vídeos faltantes no sprint."`.
 - `./ryo-ai` (Tauri dev real com sysroot local) — `ryo-desktop`, WebView e
   sidecar Python iniciados; `/api/v1/auth/me`, `/api/v1/plugins/catalog` e
   `/api/v1/plugins/installed` responderam 200.
