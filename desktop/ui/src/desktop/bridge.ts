@@ -19,6 +19,14 @@ export interface AppInfo {
   arch: string;
 }
 
+export interface SelectedAttachmentFile {
+  name: string;
+  size: number;
+  mime_type: string;
+  data_base64: string;
+  error?: string | null;
+}
+
 type InvokeFn = (
   command: string,
   args?: Record<string, unknown>,
@@ -83,4 +91,43 @@ export async function confirmTool(
     }
   }
   return confirmFn(toolConfirmationPrompt(tool, args));
+}
+
+function isSelectedAttachmentFile(value: unknown): value is SelectedAttachmentFile {
+  if (value === null || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.name === "string" &&
+    typeof candidate.size === "number" &&
+    typeof candidate.mime_type === "string" &&
+    typeof candidate.data_base64 === "string"
+  );
+}
+
+export function decodeBase64ToBytes(base64: string): Uint8Array {
+  const binary = window.atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+export function selectedFileToFile(item: SelectedAttachmentFile): File {
+  const bytes = item.data_base64 ? decodeBase64ToBytes(item.data_base64) : new Uint8Array(0);
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  return new File([buffer], item.name, {
+    type: item.mime_type || "application/octet-stream",
+  });
+}
+
+export async function selectFiles(
+  invoke: InvokeFn,
+): Promise<SelectedAttachmentFile[]> {
+  const result = await invoke("select_files");
+  if (!Array.isArray(result)) {
+    throw new Error("Resposta inválida de select_files");
+  }
+  return result.filter(isSelectedAttachmentFile);
 }

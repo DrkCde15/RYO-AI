@@ -81,6 +81,214 @@ fn app_info() -> AppInfo {
     }
 }
 
+#[derive(Clone, Serialize)]
+struct SelectedAttachmentFile {
+    name: String,
+    size: u64,
+    mime_type: String,
+    data_base64: String,
+    error: Option<String>,
+}
+
+const MAX_ATTACHMENT_BYTES: u64 = 20 * 1024 * 1024;
+
+const ALLOWED_ATTACHMENT_EXTENSIONS: &[&str] = &[
+    "pdf", "docx", "pptx", "txt", "md", "csv", "json", "png", "jpg", "jpeg", "webp",
+    "gif", "bmp", "log", "yaml", "yml", "xml", "html", "css", "js", "jsx", "ts", "tsx",
+    "py", "java", "go", "rs", "c", "cpp", "h", "sh", "sql",
+];
+
+fn encode_base64(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] =
+        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as usize;
+        let b1 = if chunk.len() > 1 { chunk[1] as usize } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as usize } else { 0 };
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[(triple >> 18) & 0x3F] as char);
+        out.push(TABLE[(triple >> 12) & 0x3F] as char);
+        if chunk.len() > 1 {
+            out.push(TABLE[(triple >> 6) & 0x3F] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(TABLE[triple & 0x3F] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
+}
+
+fn guess_mime_type(ext: &str) -> &'static str {
+    match ext {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        "gif" => "image/gif",
+        "bmp" => "image/bmp",
+        "pdf" => "application/pdf",
+        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "txt" | "log" | "md" => "text/plain",
+        "csv" => "text/csv",
+        "json" => "application/json",
+        "yaml" | "yml" => "application/yaml",
+        "xml" => "application/xml",
+        "html" => "text/html",
+        "css" => "text/css",
+        "js" | "jsx" => "text/javascript",
+        _ => "application/octet-stream",
+    }
+}
+
+fn read_picked_file(path: &Path) -> SelectedAttachmentFile {
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| "arquivo".to_string());
+
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .unwrap_or_default();
+
+    let mime_type = guess_mime_type(&ext).to_string();
+
+    if ext.is_empty() || !ALLOWED_ATTACHMENT_EXTENSIONS.contains(&ext.as_str()) {
+        return SelectedAttachmentFile {
+            name: name.clone(),
+            size: 0,
+            mime_type,
+            data_base64: String::new(),
+            error: Some(format!("Formato não suportado: {name}")),
+        };
+    }
+
+    let meta = match fs::metadata(path) {
+        Ok(m) => m,
+        Err(err) => {
+            return SelectedAttachmentFile {
+                name,
+                size: 0,
+                mime_type,
+                data_base64: String::new(),
+                error: Some(format!("Não foi possível ler o arquivo: {err}")),
+            };
+        }
+    };
+
+    if !meta.is_file() {
+        return SelectedAttachmentFile {
+            name,
+            size: 0,
+            mime_type,
+            data_base64: String::new(),
+            error: Some("O item selecionado não é um arquivo válido.".to_string()),
+        };
+    }
+
+    let size = meta.len();
+    if size == 0 {
+        return SelectedAttachmentFile {
+            name,
+            size: 0,
+            mime_type,
+            data_base64: String::new(),
+            error: Some("Arquivo vazio.".to_string()),
+        };
+    }
+
+    if size > MAX_ATTACHMENT_BYTES {
+        return SelectedAttachmentFile {
+            name,
+            size,
+            mime_type,
+            data_base64: String::new(),
+            error: Some("Arquivo excede o limite de 20 MB.".to_string()),
+        };
+    }
+
+    match fs::read(path) {
+        Ok(bytes) => {
+            let actual_size = bytes.len() as u64;
+            if actual_size == 0 {
+                return SelectedAttachmentFile {
+                    name,
+                    size: 0,
+                    mime_type,
+                    data_base64: String::new(),
+                    error: Some("Arquivo vazio.".to_string()),
+                };
+            }
+            if actual_size > MAX_ATTACHMENT_BYTES {
+                return SelectedAttachmentFile {
+                    name,
+                    size: actual_size,
+                    mime_type,
+                    data_base64: String::new(),
+                    error: Some("Arquivo excede o limite de 20 MB.".to_string()),
+                };
+            }
+            SelectedAttachmentFile {
+                name,
+                size: actual_size,
+                mime_type,
+                data_base64: encode_base64(&bytes),
+                error: None,
+            }
+        }
+        Err(err) => SelectedAttachmentFile {
+            name,
+            size,
+            mime_type,
+            data_base64: String::new(),
+            error: Some(format!("Falha ao ler arquivo: {err}")),
+        },
+    }
+}
+
+/// Abre o seletor nativo do sistema operacional para escolher múltiplos anexos
+/// e lê apenas os arquivos explicitamente selecionados pelo usuário.
+#[tauri::command]
+async fn select_files(app: tauri::AppHandle) -> Result<Vec<SelectedAttachmentFile>, String> {
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .set_title("Selecionar arquivos")
+            .add_filter("Arquivos suportados", ALLOWED_ATTACHMENT_EXTENSIONS)
+            .add_filter("Todos os arquivos", &["*"])
+            .blocking_pick_files()
+    })
+    .await
+    .map_err(|err| format!("Falha ao abrir seletor de arquivos: {err}"))?;
+
+    let Some(paths) = picked else {
+        return Ok(Vec::new());
+    };
+
+    let mut files = Vec::with_capacity(paths.len());
+    for file_path in paths {
+        match file_path.into_path() {
+            Ok(path) => files.push(read_picked_file(&path)),
+            Err(err) => files.push(SelectedAttachmentFile {
+                name: "arquivo".to_string(),
+                size: 0,
+                mime_type: "application/octet-stream".to_string(),
+                data_base64: String::new(),
+                error: Some(format!("Caminho de arquivo não suportado: {err}")),
+            }),
+        }
+    }
+
+    Ok(files)
+}
+
 /// Diálogo nativo (OS) de confirmação para execução de ferramenta sensível.
 #[tauri::command]
 async fn confirm_tool(
@@ -308,7 +516,8 @@ fn main() {
             backend_info,
             backend_status,
             app_info,
-            confirm_tool
+            confirm_tool,
+            select_files
         ])
         .setup(|app| {
             let handle = app.handle().clone();

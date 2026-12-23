@@ -68,7 +68,7 @@ export function ApprovalModal({
 
   const argsJson = JSON.stringify(args, null, 2);
   const timeoutText = countdown != null
-    ? ` (aprova automaticamente em ${countdown}s)`
+    ? ` (expira e nega em ${countdown}s)`
     : "";
 
   return (

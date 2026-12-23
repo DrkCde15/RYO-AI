@@ -195,10 +195,13 @@ describe("App", () => {
   });
 
   it("modo agente usa confirm_tool nativo e resolve aprovação aprovada", async () => {
-    installTauri((command) => {
+    const tauriCommands: Array<{ command: string; args?: Record<string, unknown> }> = [];
+    installTauri((command, args) => {
+      tauriCommands.push({ command, args });
       if (command === "backend_info") {
         return { base_url: "http://127.0.0.1:4321", token: "desktop-token" };
       }
+      if (command === "confirm_tool") return true;
       throw new Error(`comando inesperado: ${command}`);
     });
 
@@ -244,11 +247,13 @@ describe("App", () => {
     );
     await user.type(textarea, "apagar temporários{Enter}");
 
-    // Modal de aprovação deve aparecer
-    await screen.findByText(/Aprovar ferramenta/i);
-
-    // Usuário aprova a execução
-    await user.click(screen.getByRole("button", { name: "Aprovar" }));
+    // Diálogo nativo é chamado (sem modal HTML no desktop)
+    await waitFor(() =>
+      expect(tauriCommands.some((c) => c.command === "confirm_tool")).toBe(true),
+    );
+    const confirmCommand = tauriCommands.find((c) => c.command === "confirm_tool");
+    expect(confirmCommand?.args?.tool).toBe("shell");
+    expect(screen.queryByRole("dialog", { name: "Aprovar execução de ferramenta" })).toBeNull();
 
     await waitFor(() =>
       expect(screen.getByText("resultado final")).toBeInTheDocument(),
@@ -311,12 +316,6 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: "Agente" }));
     await user.type(screen.getByLabelText("Mensagem"), "tarefa{Enter}");
 
-    // Modal de aprovação deve aparecer
-    await screen.findByText(/Aprovar ferramenta/i);
-
-    // Usuário nega a execução
-    await user.click(screen.getByRole("button", { name: "Negar" }));
-
     await waitFor(() =>
       expect(screen.getByText("Negado: shell")).toBeInTheDocument(),
     );
@@ -324,6 +323,53 @@ describe("App", () => {
       r.url.endsWith("/api/v1/agent/approvals/ap-2"),
     );
     expect(bodyOf(approvalRequest!.init)).toEqual({ approved: false });
+  });
+
+  it("modo agente informa expiração quando a aprovação retorna 404", async () => {
+    installTauri((command) => {
+      if (command === "backend_info") {
+        return { base_url: "http://127.0.0.1:4321", token: "desktop-token" };
+      }
+      if (command === "confirm_tool") return true;
+      throw new Error(`comando inesperado: ${command}`);
+    });
+
+    stubFetch((url) => {
+      if (url.endsWith("/api/v1/auth/me")) return jsonResponse(USER_INFO);
+      if (url.endsWith("/api/v1/agent/stream")) {
+        return sseResponse([
+          ["start", { objective: "analisar", session_id: null }],
+          [
+            "approval_request",
+            {
+              approval_id: "ap-expirada",
+              tool: "analyze_file",
+              args: { file: "/tmp/relatorio.pdf" },
+              timeout_seconds: 600,
+            },
+          ],
+          ["done", { content: "cancelado" }],
+        ]);
+      }
+      if (url.endsWith("/api/v1/agent/approvals/ap-expirada")) {
+        return jsonResponse({ detail: "Aprovação inexistente ou expirada" }, 404, "Not Found");
+      }
+      throw new Error(`URL inesperada: ${url}`);
+    });
+
+    const user = userEvent.setup();
+    render(<App />);
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent("conectado · desktop"),
+    );
+    await user.click(screen.getByRole("button", { name: "Agente" }));
+    await user.type(screen.getByLabelText("Mensagem"), "analisar{Enter}");
+
+    await waitFor(() =>
+      expect(
+        screen.getByText(/A aprovação expirou antes da confirmação/i),
+      ).toBeInTheDocument(),
+    );
   });
 
   it("modo navegador exibe login, mostra erro e autentica com sucesso", async () => {
@@ -795,5 +841,132 @@ describe("App", () => {
       attachment_ids: ["att-doc"],
     });
     expect(screen.getByText("briefing.txt")).toBeInTheDocument();
+  });
+
+  it("botão + no Tauri usa seletor nativo select_files para múltiplos formatos, cancelamento, erro e deduplicação", async () => {
+    let selectCall = 0;
+    const invoke = vi.fn(async (command: string) => {
+      if (command === "backend_info") {
+        return { base_url: "http://127.0.0.1:4321", token: "tok-desktop" };
+      }
+      if (command === "select_files") {
+        selectCall += 1;
+        if (selectCall === 1) {
+          // Cancelamento do diálogo
+          return [];
+        }
+        if (selectCall === 2) {
+          return [
+            {
+              name: "contrato.pdf",
+              size: 4,
+              mime_type: "application/pdf",
+              data_base64: "JVBERg==",
+              error: null,
+            },
+            {
+              name: "notas.md",
+              size: 5,
+              mime_type: "text/plain",
+              data_base64: "IyBPbGE=",
+              error: null,
+            },
+            {
+              name: "gigante.docx",
+              size: 25 * 1024 * 1024,
+              mime_type:
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+              data_base64: "",
+              error: "Arquivo excede o limite de 20 MB.",
+            },
+          ];
+        }
+        // Seleção duplicada de contrato.pdf deve ser ignorada
+        return [
+          {
+            name: "contrato.pdf",
+            size: 4,
+            mime_type: "application/pdf",
+            data_base64: "JVBERg==",
+            error: null,
+          },
+        ];
+      }
+      throw new Error(`comando inesperado: ${command}`);
+    });
+    installTauri(invoke);
+
+    let uploadIndex = 0;
+    const { requests } = stubFetch((url) => {
+      if (url.endsWith("/api/v1/auth/me")) return jsonResponse(USER_INFO);
+      if (url.endsWith("/api/v1/attachments")) {
+        uploadIndex += 1;
+        const isPdf = uploadIndex === 1;
+        return jsonResponse({
+          id: isPdf ? "att-pdf" : "att-md",
+          filename: isPdf ? "contrato.pdf" : "notas.md",
+          file_type: isPdf ? ".pdf" : ".md",
+          mime_type: isPdf ? "application/pdf" : "text/plain",
+          kind: "document",
+          file_size: isPdf ? 4 : 5,
+          width: null,
+          height: null,
+          created_at: "2026-01-01T00:00:00Z",
+        });
+      }
+      if (url.endsWith("/api/v1/chat/stream")) {
+        return sseResponse([
+          ["start", { conversation_id: "c-native", provider: "groq", model: "llama" }],
+          ["token", { text: "recebido" }],
+          ["done", { conversation_id: "c-native", content: "recebido" }],
+        ]);
+      }
+      throw new Error(`URL inesperada: ${url}`);
+    });
+
+    const user = userEvent.setup();
+    render(<App />);
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent("conectado · desktop"),
+    );
+
+    const plusBtn = screen.getByRole("button", { name: "Anexar arquivos ou imagens" });
+
+    // 1. Cancelamento não adiciona chips nem erro
+    await user.click(plusBtn);
+    expect(screen.queryByRole("list", { name: "Anexos" })).not.toBeInTheDocument();
+
+    // 2. Seleção múltipla com PDF, MD e erro de tamanho
+    await user.click(plusBtn);
+    await waitFor(() => {
+      expect(screen.getByText("contrato.pdf")).toBeInTheDocument();
+      expect(screen.getByText("notas.md")).toBeInTheDocument();
+      expect(screen.getByText("gigante.docx")).toBeInTheDocument();
+      expect(screen.getByText("Arquivo excede o limite de 20 MB.")).toBeInTheDocument();
+    });
+
+    // Envio bloqueado enquanto houver chip com erro
+    await user.type(screen.getByLabelText("Mensagem"), "Analise");
+    expect(screen.getByRole("button", { name: "Enviar" })).toBeDisabled();
+
+    // 3. Seleção duplicada não faz terceiro upload
+    await user.click(plusBtn);
+    expect(requests.filter((r) => r.url.endsWith("/api/v1/attachments"))).toHaveLength(2);
+
+    // Remove o chip com erro e envia
+    await user.click(screen.getByRole("button", { name: "Remover anexo gigante.docx" }));
+    expect(screen.queryByText("gigante.docx")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Enviar" })).toBeEnabled();
+
+    await user.click(screen.getByRole("button", { name: "Enviar" }));
+    await waitFor(() =>
+      expect(screen.getByText("recebido")).toBeInTheDocument(),
+    );
+
+    const chatRequest = requests.find((r) => r.url.endsWith("/api/v1/chat/stream"));
+    expect(bodyOf(chatRequest!.init)).toEqual({
+      messages: [{ role: "user", content: "Analise" }],
+      attachment_ids: ["att-pdf", "att-md"],
+    });
   });
 });

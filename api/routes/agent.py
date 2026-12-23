@@ -39,7 +39,7 @@ from modules.attachments.service import (
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-APPROVAL_TIMEOUT_SECONDS = 180.0
+APPROVAL_TIMEOUT_SECONDS = 600.0
 
 
 def _get_container():

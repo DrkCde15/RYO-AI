@@ -2737,7 +2737,8 @@ class TestSupervisorAPI:
         assert approval["tool"] == "execute_powershell"
         assert approval["args"] == {"cmd": "echo ok"}
         assert approval["approval_id"]
-        assert approval["timeout_seconds"] == 180.0
+        from api.routes.agent import APPROVAL_TIMEOUT_SECONDS
+        assert approval["timeout_seconds"] == APPROVAL_TIMEOUT_SECONDS
         done = eventos[-1][1]
         assert done["state"] == "completed"
         assert done["content"] == "Resumo com aprovacao"

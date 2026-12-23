@@ -6,6 +6,12 @@ import {
   type RefObject,
 } from "react";
 import { FILE_INPUT_ACCEPT, formatFileSize } from "../attachments";
+import {
+  getTauriInvoke,
+  selectFiles,
+  selectedFileToFile,
+  type SelectedAttachmentFile,
+} from "../desktop/bridge";
 import { SLASH_COMMANDS, type SlashCommand } from "../slashCommands";
 import type { Mode, PendingAttachment } from "../types";
 import { Icon } from "./icons";
@@ -20,6 +26,7 @@ interface ComposerProps {
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   attachments: PendingAttachment[];
   onAddFiles: (files: File[]) => void;
+  onAddNativeFiles?: (files: SelectedAttachmentFile[]) => void;
   onRemoveAttachment: (localId: string) => void;
 }
 
@@ -39,10 +46,12 @@ export function Composer({
   textareaRef,
   attachments,
   onAddFiles,
+  onAddNativeFiles,
   onRemoveAttachment,
 }: ComposerProps) {
   const [slashIndex, setSlashIndex] = useState(0);
   const [slashDismissed, setSlashDismissed] = useState(false);
+  const [pickingFiles, setPickingFiles] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const slashMatch = /^\/([a-zA-Z-]*)$/.exec(value);
@@ -130,6 +139,49 @@ export function Composer({
     ) {
       event.preventDefault();
       onSend();
+    }
+  }
+
+  async function handleAttachClick() {
+    if (pickingFiles) return;
+    const invoke = getTauriInvoke();
+    if (!invoke) {
+      fileInputRef.current?.click();
+      return;
+    }
+
+    setPickingFiles(true);
+    try {
+      const picked = await selectFiles(invoke);
+      if (picked.length === 0) return;
+      if (onAddNativeFiles) {
+        onAddNativeFiles(picked);
+        return;
+      }
+      const validFiles = picked
+        .filter((item) => !item.error)
+        .map((item) => selectedFileToFile(item));
+      if (validFiles.length > 0) {
+        onAddFiles(validFiles);
+      }
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Falha ao abrir seletor de arquivos.";
+      if (onAddNativeFiles) {
+        onAddNativeFiles([
+          {
+            name: "seletor",
+            size: 0,
+            mime_type: "application/octet-stream",
+            data_base64: "",
+            error: message,
+          },
+        ]);
+      } else {
+        console.error("Falha ao selecionar arquivos:", err);
+      }
+    } finally {
+      setPickingFiles(false);
     }
   }
 
@@ -226,8 +278,26 @@ export function Composer({
                           : "text-ryo-muted"
                       }`}
                     >
-                      {item.status === "uploading" &&
-                        `Enviando… · ${formatFileSize(item.size)}`}
+                      {item.status === "uploading" && (
+                        <>
+                          <span>
+                            {`Enviando… ${typeof item.progress === "number" ? `${item.progress}%` : ""} · ${formatFileSize(item.size)}`}
+                          </span>
+                          <span
+                            role="progressbar"
+                            aria-label={`Progresso de ${item.name}`}
+                            aria-valuenow={item.progress ?? 35}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            className="mt-1 block h-1 w-full overflow-hidden rounded-full bg-ryo-border"
+                          >
+                            <span
+                              className="block h-full rounded-full bg-ryo-accent transition-all duration-200"
+                              style={{ width: `${item.progress ?? 35}%` }}
+                            />
+                          </span>
+                        </>
+                      )}
                       {item.status === "ready" &&
                         `${formatFileSize(item.size)} · pronto`}
                       {item.status === "error" &&
@@ -264,10 +334,14 @@ export function Composer({
             <div className="flex items-center gap-2 text-[0.7rem] text-ryo-muted">
               <button
                 type="button"
-                onClick={() => fileInputRef.current?.click()}
+                onClick={() => {
+                  void handleAttachClick();
+                }}
+                disabled={pickingFiles}
+                aria-busy={pickingFiles}
                 aria-label="Anexar arquivos ou imagens"
                 title="Anexar arquivos ou imagens"
-                className="grid h-7 w-7 cursor-pointer place-items-center rounded-lg border border-ryo-border bg-ryo-bg text-ryo-muted transition-colors hover:border-ryo-border-strong hover:text-ryo-text"
+                className="grid h-7 w-7 cursor-pointer place-items-center rounded-lg border border-ryo-border bg-ryo-bg text-ryo-muted transition-colors hover:border-ryo-border-strong hover:text-ryo-text disabled:cursor-wait disabled:opacity-60"
               >
                 <Icon name="plus" size={16} />
               </button>

@@ -24,7 +24,13 @@ import { SettingsDialog } from "./components/SettingsDialog";
 import { Sidebar } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
 import { WorkflowBuilderView } from "./components/WorkflowBuilderView";
-import { fetchBackendInfo, getTauriInvoke } from "./desktop/bridge";
+import {
+  confirmTool,
+  fetchBackendInfo,
+  getTauriInvoke,
+  selectedFileToFile,
+  type SelectedAttachmentFile,
+} from "./desktop/bridge";
 import { WORKSPACES } from "./navigation";
 import type {
   AuthPhase,
@@ -149,10 +155,12 @@ export function App() {
     try {
       const client = clientRef.current;
       if (!client) throw new Error("não conectado ao backend");
+      updateAttachment(localId, (item) => ({ ...item, progress: 50 }));
       const uploaded = await client.uploadAttachment(file);
       updateAttachment(localId, (item) => ({
         ...item,
         status: "ready",
+        progress: 100,
         attachmentId: uploaded.id,
         mimeType: uploaded.mime_type,
         kind: uploaded.kind,
@@ -168,12 +176,35 @@ export function App() {
     }
   }
 
+  function isDuplicateAttachment(
+    name: string,
+    size: number,
+    existing: PendingAttachment[],
+  ): boolean {
+    return existing.some(
+      (item) =>
+        item.name === name &&
+        item.size === size &&
+        (item.status === "uploading" || item.status === "ready"),
+    );
+  }
+
   function addFiles(files: File[]) {
     let existingCount = attachments.length;
+    const seenInBatch = new Set<string>();
     const newItems: PendingAttachment[] = [];
     const pendingUploads: Array<{ localId: string; file: File }> = [];
 
     for (const file of files) {
+      const batchKey = `${file.name}:${file.size}`;
+      if (
+        seenInBatch.has(batchKey) ||
+        isDuplicateAttachment(file.name, file.size, attachments)
+      ) {
+        continue;
+      }
+      seenInBatch.add(batchKey);
+
       const localId = `attachment-${attachmentSeqRef.current++}`;
       const kind = attachmentKind(file.name);
       const error = validateAttachmentFile(file, existingCount);
@@ -199,6 +230,7 @@ export function App() {
         kind,
         mimeType: file.type || "",
         status: "uploading",
+        progress: 25,
         previewUrl,
       });
       pendingUploads.push({ localId, file });
@@ -208,6 +240,35 @@ export function App() {
     setAttachments((prev) => [...prev, ...newItems]);
     for (const pending of pendingUploads) {
       void uploadPendingAttachment(pending.localId, pending.file);
+    }
+  }
+
+  function addNativeFiles(items: SelectedAttachmentFile[]) {
+    const validFiles: File[] = [];
+    const errorItems: PendingAttachment[] = [];
+
+    for (const item of items) {
+      if (item.error) {
+        const localId = `attachment-${attachmentSeqRef.current++}`;
+        errorItems.push({
+          localId,
+          name: item.name || "arquivo",
+          size: item.size || 0,
+          kind: attachmentKind(item.name) ?? "document",
+          mimeType: item.mime_type || "",
+          status: "error",
+          error: item.error,
+        });
+        continue;
+      }
+      validFiles.push(selectedFileToFile(item));
+    }
+
+    if (errorItems.length > 0) {
+      setAttachments((prev) => [...prev, ...errorItems]);
+    }
+    if (validFiles.length > 0) {
+      addFiles(validFiles);
     }
   }
 
@@ -552,16 +613,28 @@ export function App() {
           content: `Aguardando aprovação para "${data.tool}"…`,
         }));
 
-        const approved = await new Promise<boolean>((resolve) => {
-          setApproval({
-            tool: data.tool,
-            args: data.args as Record<string, unknown>,
-            approvalId: data.approval_id,
-            timeoutSeconds: data.timeout_seconds ?? null,
+        const invoke = getTauriInvoke();
+        let approved: boolean;
+        if (invoke) {
+          // No desktop nativo usa o diálogo do sistema, que fica sempre
+          // visível sobre a janela e não depende de contagem na UI.
+          approved = await confirmTool(
+            data.tool,
+            data.args as Record<string, unknown>,
+            invoke,
+          );
+        } else {
+          approved = await new Promise<boolean>((resolve) => {
+            setApproval({
+              tool: data.tool,
+              args: data.args as Record<string, unknown>,
+              approvalId: data.approval_id,
+              timeoutSeconds: data.timeout_seconds ?? null,
+            });
+            // O modal resolve a promise via callbacks abaixo
+            (window as unknown as { __ryoApprovalResolve?: (v: boolean) => void }).__ryoApprovalResolve = resolve;
           });
-          // O modal resolve a promise via callbacks abaixo
-          (window as unknown as { __ryoApprovalResolve?: (v: boolean) => void }).__ryoApprovalResolve = resolve;
-        });
+        }
 
         appendMessage(
           createMessage(
@@ -573,10 +646,17 @@ export function App() {
         try {
           await client.resolveApproval(data.approval_id, approved);
         } catch (err) {
+          const expired =
+            typeof err === "object" &&
+            err !== null &&
+            "status" in err &&
+            (err as { status?: number }).status === 404;
           appendMessage(
             createMessage(
               "error",
-              `Falha ao responder aprovação: ${errorMessage(err)}`,
+              expired
+                ? "A aprovação expirou antes da confirmação. Envie a mensagem novamente."
+                : `Falha ao responder aprovação: ${errorMessage(err)}`,
             ),
           );
         }
@@ -825,6 +905,7 @@ export function App() {
               textareaRef={textareaRef}
               attachments={attachments}
               onAddFiles={addFiles}
+              onAddNativeFiles={addNativeFiles}
               onRemoveAttachment={removeAttachment}
             />
           </>

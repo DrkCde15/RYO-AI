@@ -137,7 +137,7 @@ def test_rust_commands_are_registered_and_minimal():
     registered = set(re.findall(r"\b(\w+)\b", handler_match.group(1)))
 
     assert commands == registered
-    assert {"backend_info", "backend_status", "app_info", "confirm_tool"} <= commands
+    assert {"backend_info", "backend_status", "app_info", "confirm_tool", "select_files"} <= commands
 
     # Comandos de diagnóstico não podem expor o token efêmero do sidecar.
     status_block = re.search(

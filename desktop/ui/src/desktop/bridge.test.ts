@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   confirmTool,
+  decodeBase64ToBytes,
   fetchAppInfo,
   fetchBackendInfo,
   fetchBackendStatus,
   getTauriInvoke,
+  selectFiles,
+  selectedFileToFile,
   toolConfirmationPrompt,
 } from "./bridge";
 
@@ -108,5 +111,31 @@ describe("bridge Tauri", () => {
     expect(browserFallback).toHaveBeenCalledWith(
       'A ferramenta "shell" quer executar:\n\n{\n  "cmd": "ls"\n}',
     );
+  });
+
+  it("selectFiles chama comando nativo e converte payload base64 para File", async () => {
+    const payload = [
+      {
+        name: "relatorio.pdf",
+        size: 4,
+        mime_type: "application/pdf",
+        data_base64: "JVBERg==",
+        error: null,
+      },
+    ];
+    const invoke = vi.fn(async (command: string) => {
+      if (command === "select_files") return payload;
+      throw new Error(`comando inesperado: ${command}`);
+    });
+
+    const selected = await selectFiles(invoke);
+    expect(invoke).toHaveBeenCalledWith("select_files");
+    expect(selected).toEqual(payload);
+
+    expect(Array.from(decodeBase64ToBytes("JVBERg=="))).toEqual([37, 80, 68, 70]);
+    const file = selectedFileToFile(selected[0]);
+    expect(file.name).toBe("relatorio.pdf");
+    expect(file.type).toBe("application/pdf");
+    expect(file.size).toBe(4);
   });
 });

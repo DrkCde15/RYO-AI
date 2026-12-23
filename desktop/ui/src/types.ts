@@ -30,6 +30,7 @@ export interface PendingAttachment {
   kind: "document" | "image";
   mimeType: string;
   status: "uploading" | "ready" | "error";
+  progress?: number;
   attachmentId?: string;
   error?: string;
   previewUrl?: string;
